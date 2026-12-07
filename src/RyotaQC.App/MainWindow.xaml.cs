@@ -49,6 +49,16 @@ public partial class MainWindow : Window
 
         ApplyBackgroundImage();
         Loaded += Window_OnLoaded;
+        Closing += (_, _) =>
+        {
+            try
+            {
+                _serviceProvider.GetService<ViewModels.Pages.QualityControlPageViewModel>()?.SaveCurrentStateBeforeExit();
+            }
+            catch
+            {
+            }
+        };
         ContentFrame.Navigated += ContentFrame_OnNavigated;
     }
 

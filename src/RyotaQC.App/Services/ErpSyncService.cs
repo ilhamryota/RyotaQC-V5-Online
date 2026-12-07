@@ -11,6 +11,7 @@ public interface IErpSyncService
 {
     Task<ErpSyncResponse> SubmitQcAsync(ErpQcPayload payload);
     Task<ErpUnitInfoResponse?> LookupUnitAsync(string code);
+    Task<ErpUnitInfoResponse?> LookupUnitBySerialNumberAsync(string serialNumber);
     Task<PoUnitsResponse?> LookupPoUnitsAsync(string poNumber, string preferredBrand = "Lenovo");
     Task<TestersResponse?> GetTestersAsync();
     Task<TestersResponse?> RegisterTesterAsync(string name);
@@ -120,23 +121,49 @@ public sealed class ErpSyncService : IErpSyncService
         }
     }
 
-    public async Task<ErpUnitInfoResponse?> LookupUnitAsync(string code)
+    public Task<ErpUnitInfoResponse?> LookupUnitAsync(string code) =>
+        LookupUnitInternalAsync(code, mode: null);
+
+    public Task<ErpUnitInfoResponse?> LookupUnitBySerialNumberAsync(string serialNumber) =>
+        LookupUnitInternalAsync(serialNumber, mode: "sn");
+
+    private async Task<ErpUnitInfoResponse?> LookupUnitInternalAsync(string code, string? mode)
     {
         try
         {
             var normalizedCode = ExtractScanCode(code);
             if (string.IsNullOrEmpty(normalizedCode)) return null;
 
-            var url = $"{_hubBaseUrl.TrimEnd('/')}/api/v1/qc/unit-info/{Uri.EscapeDataString(normalizedCode)}";
+            var query = string.IsNullOrWhiteSpace(mode) ? string.Empty : $"?mode={Uri.EscapeDataString(mode)}";
+            var url = $"{_hubBaseUrl.TrimEnd('/')}/api/v1/qc/unit-info/{Uri.EscapeDataString(normalizedCode)}{query}";
             var response = await _httpClient.GetAsync(url);
-            if (!response.IsSuccessStatusCode) return null;
-
             var responseString = await response.Content.ReadAsStringAsync();
-            return JsonSerializer.Deserialize<ErpUnitInfoResponse>(responseString, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+
+            if (string.IsNullOrWhiteSpace(responseString))
+            {
+                return null;
+            }
+
+            try
+            {
+                var parsed = JsonSerializer.Deserialize<ErpUnitInfoResponse>(
+                    responseString,
+                    new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                if (parsed is not null)
+                {
+                    return parsed;
+                }
+            }
+            catch
+            {
+                // Ignore JSON error on HTML/plain-text responses
+            }
+
+            return response.IsSuccessStatusCode ? null : new ErpUnitInfoResponse { Success = false, Message = $"HTTP {(int)response.StatusCode}" };
         }
         catch (Exception ex)
         {
-            _logger.Error($"Gagal lookup data unit untuk kode: {code}", ex);
+            _logger.Error($"Gagal lookup data unit untuk kode ({mode ?? "auto"}): {code}", ex);
             return null;
         }
     }
@@ -293,8 +320,20 @@ public class ErpUnitData
     public string Brand { get; set; } = string.Empty;
     public string Model { get; set; } = string.Empty;
     public string Status { get; set; } = string.Empty;
+    public string QcColumn { get; set; } = string.Empty;
     public string PoNumber { get; set; } = string.Empty;
     public string DestinationOutletName { get; set; } = string.Empty;
+    public string Completeness { get; set; } = string.Empty;
+    public string QcStatus { get; set; } = string.Empty;
+    public string TestedBy { get; set; } = string.Empty;
+    public string? TesterId { get; set; }
+    public string Notes { get; set; } = string.Empty;
+    public System.Text.Json.JsonElement? Tests { get; set; }
+    public System.Text.Json.JsonElement? NumericTests { get; set; }
+    public double? BatteryHealth { get; set; }
+    public double? BatteryHealth2 { get; set; }
+    public double? StorageHealth { get; set; }
+    public double? BatteryLifetimeMinutes { get; set; }
 
     public string CleanProductName
     {
@@ -335,9 +374,16 @@ public class PoUnitItem
     public string InternalId { get; set; } = string.Empty;
     public string SerialNumber { get; set; } = string.Empty;
     public string Status { get; set; } = string.Empty;
+    public string QcColumn { get; set; } = string.Empty;
     public string ProductName { get; set; } = string.Empty;
     public string Brand { get; set; } = string.Empty;
     public string DestinationOutletName { get; set; } = string.Empty;
+    public string Completeness { get; set; } = string.Empty;
+    public string Model { get; set; } = string.Empty;
+    public string QcStatus { get; set; } = string.Empty;
+    public string Notes { get; set; } = string.Empty;
+    public System.Text.Json.JsonElement? Tests { get; set; }
+    public System.Text.Json.JsonElement? NumericTests { get; set; }
 
     public string CleanProductName
     {
@@ -409,10 +455,17 @@ public class QcHistoryResponse
 public class QcUnitDetails
 {
     public string Id { get; set; } = string.Empty;
+    public string PraQcCode { get; set; } = string.Empty;
     public string InternalId { get; set; } = string.Empty;
     public string SerialNumber { get; set; } = string.Empty;
+    public string PoNumber { get; set; } = string.Empty;
+    public string Status { get; set; } = string.Empty;
     public string Brand { get; set; } = string.Empty;
     public string Model { get; set; } = string.Empty;
+    public string Completeness { get; set; } = string.Empty;
+    public string QcStatus { get; set; } = string.Empty;
+    public string TestedBy { get; set; } = string.Empty;
+    public string? TesterId { get; set; }
     public string DestinationOutletName { get; set; } = string.Empty;
     public QcHardwareSpecs? Specs { get; set; }
     public System.Text.Json.JsonElement? Tests { get; set; }

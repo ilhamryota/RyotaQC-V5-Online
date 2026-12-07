@@ -31,6 +31,7 @@ public partial class QcErpSyncWindow : Window
     private readonly ObservableCollection<TesterInfo> _testers = new();
 
     private PoUnitItem? _selectedUnit;
+    private string _selectedPoNumberFromLookup = string.Empty;
     private string _selectedMode = "po";
     private bool _changingExisting;
 
@@ -83,6 +84,7 @@ public partial class QcErpSyncWindow : Window
         ModeSelector.Visibility = Visibility.Collapsed;
         PoPanel.Visibility = Visibility.Collapsed;
         UnitPanel.Visibility = Visibility.Collapsed;
+        SnPanel.Visibility = Visibility.Collapsed;
         ConnectButton.Visibility = Visibility.Collapsed;
         FooterStatusText.Text = "Klik Lanjutkan untuk memakai unit ini, atau Ganti untuk memilih unit lain.";
     }
@@ -179,7 +181,7 @@ public partial class QcErpSyncWindow : Window
 
     private void ModePo_Checked(object sender, RoutedEventArgs e)
     {
-        if (PoPanel is null || UnitPanel is null)
+        if (PoPanel is null || UnitPanel is null || SnPanel is null)
         {
             return;
         }
@@ -187,12 +189,13 @@ public partial class QcErpSyncWindow : Window
         _selectedMode = "po";
         PoPanel.Visibility = Visibility.Visible;
         UnitPanel.Visibility = Visibility.Collapsed;
+        SnPanel.Visibility = Visibility.Collapsed;
         UpdateConnectButton();
     }
 
     private void ModeUnit_Checked(object sender, RoutedEventArgs e)
     {
-        if (PoPanel is null || UnitPanel is null)
+        if (PoPanel is null || UnitPanel is null || SnPanel is null)
         {
             return;
         }
@@ -200,6 +203,21 @@ public partial class QcErpSyncWindow : Window
         _selectedMode = "unit";
         PoPanel.Visibility = Visibility.Collapsed;
         UnitPanel.Visibility = Visibility.Visible;
+        SnPanel.Visibility = Visibility.Collapsed;
+        UpdateConnectButton();
+    }
+
+    private void ModeSn_Checked(object sender, RoutedEventArgs e)
+    {
+        if (PoPanel is null || UnitPanel is null || SnPanel is null)
+        {
+            return;
+        }
+
+        _selectedMode = "sn";
+        PoPanel.Visibility = Visibility.Collapsed;
+        UnitPanel.Visibility = Visibility.Collapsed;
+        SnPanel.Visibility = Visibility.Visible;
         UpdateConnectButton();
     }
 
@@ -329,6 +347,7 @@ public partial class QcErpSyncWindow : Window
 
         UnitSearchButton.IsEnabled = false;
         _selectedUnit = null;
+        _selectedPoNumberFromLookup = string.Empty;
         UpdateConnectButton();
         UnitDetailText.Text = "Mencari...";
         SetFooter($"Mencari kode unit '{code}' di kanban ERP ...", "#4CA7FF");
@@ -339,27 +358,10 @@ public partial class QcErpSyncWindow : Window
             if (result is { Success: true, Data: not null })
             {
                 var d = result.Data;
-                _selectedUnit = new PoUnitItem
-                {
-                    Id = d.Id,
-                    PraQcCode = d.PraQcCode,
-                    InternalId = string.IsNullOrWhiteSpace(d.InternalId) ? code : d.InternalId,
-                    SerialNumber = d.SerialNumber,
-                    Status = d.Status,
-                    ProductName = d.ProductName,
-                    Brand = d.Brand
-                };
+                _selectedUnit = BuildPoUnitItem(d, code);
+                _selectedPoNumberFromLookup = d.PoNumber ?? string.Empty;
 
-                UnitDetailText.Text =
-                    $"Kode Unit   : {_selectedUnit.InternalId}\n" +
-                    $"Pra-QC Code : {d.PraQcCode}\n" +
-                    $"Serial      : {d.SerialNumber}\n" +
-                    $"Produk      : {d.ProductName}\n" +
-                    $"Brand       : {d.Brand}\n" +
-                    $"Model       : {d.Model}\n" +
-                    $"No PO       : {d.PoNumber}\n" +
-                    $"Status      : {d.Status}";
-
+                UnitDetailText.Text = FormatLookupUnitDetails(d, _selectedUnit.InternalId);
                 UnitStatusText.Text = _selectedUnit.InternalId;
                 SetFooter($"Unit '{_selectedUnit.InternalId}' ditemukan. Klik Hubungkan ke ERP.", "#39C86B");
             }
@@ -383,6 +385,92 @@ public partial class QcErpSyncWindow : Window
     }
 
     // =====================================================================
+    // Via Serial Number
+    // =====================================================================
+
+    private async void SnSearch_Click(object sender, RoutedEventArgs e)
+    {
+        var serial = Services.ErpSyncService.ExtractScanCode(SnBox.Text);
+        if (string.IsNullOrWhiteSpace(serial))
+        {
+            SetFooter("Masukkan Serial Number terlebih dahulu.", "#F0A020");
+            return;
+        }
+
+        if (!string.Equals((SnBox.Text ?? string.Empty).Trim(), serial, StringComparison.Ordinal))
+        {
+            SnBox.Text = serial;
+        }
+
+        SnSearchButton.IsEnabled = false;
+        _selectedUnit = null;
+        _selectedPoNumberFromLookup = string.Empty;
+        UpdateConnectButton();
+        SnDetailText.Text = "Mencari Serial Number...";
+        SetFooter($"Mencari Serial Number '{serial}' di kanban ERP ...", "#4CA7FF");
+
+        try
+        {
+            var result = await _erpSync.LookupUnitBySerialNumberAsync(serial);
+            if (result is { Success: true, Data: not null })
+            {
+                var d = result.Data;
+                _selectedUnit = BuildPoUnitItem(d, serial);
+                _selectedPoNumberFromLookup = d.PoNumber ?? string.Empty;
+
+                SnDetailText.Text = FormatLookupUnitDetails(d, _selectedUnit.InternalId);
+                SnStatusText.Text = $"{_selectedUnit.InternalId} · SN: {d.SerialNumber}";
+                SetFooter($"Unit '{_selectedUnit.InternalId}' (SN {d.SerialNumber}) ditemukan. Klik Hubungkan ke ERP.", "#39C86B");
+            }
+            else
+            {
+                SnDetailText.Text = "Unit tidak ditemukan.";
+                SnStatusText.Text = result?.Message ?? $"Serial Number '{serial}' tidak ada di database ERP.";
+                SetFooter(SnStatusText.Text, "#F0A020");
+            }
+        }
+        catch (Exception ex)
+        {
+            SnDetailText.Text = $"Error: {ex.Message}";
+            SetFooter(SnDetailText.Text, "#FF6B6B");
+        }
+        finally
+        {
+            SnSearchButton.IsEnabled = true;
+            UpdateConnectButton(updateHint: false);
+        }
+    }
+
+    private static PoUnitItem BuildPoUnitItem(ErpUnitData d, string fallbackCode) => new()
+    {
+        Id = d.Id,
+        PraQcCode = string.IsNullOrWhiteSpace(d.PraQcCode) ? d.InternalId : d.PraQcCode,
+        InternalId = string.IsNullOrWhiteSpace(d.InternalId) ? fallbackCode : d.InternalId,
+        SerialNumber = d.SerialNumber,
+        Status = d.Status,
+        QcColumn = d.QcColumn,
+        ProductName = d.ProductName,
+        Brand = d.Brand,
+        DestinationOutletName = d.DestinationOutletName,
+        Completeness = d.Completeness,
+        Model = d.Model,
+        QcStatus = d.QcStatus,
+        Notes = d.Notes,
+        Tests = d.Tests,
+        NumericTests = d.NumericTests
+    };
+
+    private static string FormatLookupUnitDetails(ErpUnitData d, string internalId) =>
+        $"Kode Unit   : {internalId}\n" +
+        $"Pra-QC Code : {(string.IsNullOrWhiteSpace(d.PraQcCode) ? "-" : d.PraQcCode)}\n" +
+        $"Serial      : {(string.IsNullOrWhiteSpace(d.SerialNumber) ? "-" : d.SerialNumber)}\n" +
+        $"Produk      : {d.ProductName}\n" +
+        $"Brand/Model : {d.Brand}{(string.IsNullOrWhiteSpace(d.Model) ? string.Empty : $" / {d.Model}")}\n" +
+        $"No PO       : {(string.IsNullOrWhiteSpace(d.PoNumber) ? "-" : d.PoNumber)}\n" +
+        $"Tujuan      : {(string.IsNullOrWhiteSpace(d.DestinationOutletName) ? "-" : d.DestinationOutletName)}\n" +
+        $"Status      : {d.Status}{(string.IsNullOrWhiteSpace(d.QcColumn) ? string.Empty : $" ({d.QcColumn})")}";
+
+    // =====================================================================
     // Connect / keep / skip
     // =====================================================================
 
@@ -399,7 +487,7 @@ public partial class QcErpSyncWindow : Window
 
         var poNumber = _selectedMode == "po"
             ? (PoBox.Text ?? string.Empty).Trim()
-            : string.Empty;
+            : _selectedPoNumberFromLookup;
 
         Result = new QcErpConnection
         {
@@ -443,6 +531,7 @@ public partial class QcErpSyncWindow : Window
         ModeSelector.Visibility = Visibility.Visible;
         PoPanel.Visibility = _selectedMode == "po" ? Visibility.Visible : Visibility.Collapsed;
         UnitPanel.Visibility = _selectedMode == "unit" ? Visibility.Visible : Visibility.Collapsed;
+        SnPanel.Visibility = _selectedMode == "sn" ? Visibility.Visible : Visibility.Collapsed;
         ConnectButton.Visibility = Visibility.Visible;
         FooterStatusText.Text = "Pilih kode unit terlebih dahulu.";
         UpdateConnectButton();

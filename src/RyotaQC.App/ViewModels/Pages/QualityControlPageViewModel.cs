@@ -11,6 +11,7 @@ using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -34,12 +35,18 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
     private readonly IAudioFeedbackService _audio;
     private readonly IErpSyncService _erpSyncService;
     private readonly ISystemInfoService _systemInfoService;
+    private readonly IQcDraftPersistenceService _draftPersistence;
     private readonly string _workspaceRoot;
     private readonly string _qcRoot;
     private readonly string _hdsStatusPath;
     private readonly string _driverInstallStampPath;
     private readonly DispatcherTimer _clockTimer;
+    private readonly Dictionary<QcChecklistKind, string> _defaultInfoTexts = new();
     private bool _isAutoUpdatingChecks;
+    private bool _isHydratingState;
+    private bool _hasUnsyncedLocalEdits;
+    private DateTime? _lastSyncedAtUtc;
+    private string _activeDraftKey = string.Empty;
     private DateTime? _qcStartDate;
     private DateTime? _driverInstallDate;
     private string _cachedSystemModel = string.Empty;
@@ -203,6 +210,18 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
     {
         connection ??= QcErpConnection.None;
 
+        var nextDraftKey = _draftPersistence.ResolveUnitKey(connection);
+        var switchedUnit = !string.IsNullOrEmpty(_activeDraftKey)
+                           && !string.Equals(_activeDraftKey, nextDraftKey, StringComparison.OrdinalIgnoreCase);
+
+        if (!string.IsNullOrEmpty(_activeDraftKey) && switchedUnit)
+        {
+            SaveCurrentDraft();
+        }
+
+        var firstLoadOrSwitched = string.IsNullOrEmpty(_activeDraftKey) || switchedUnit;
+        _activeDraftKey = nextDraftKey;
+
         SelectedTester = connection.Tester;
         if (SelectedTester is null && !string.IsNullOrWhiteSpace(connection.TesterName))
         {
@@ -217,7 +236,7 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
 
         if (!IsConnected || connection.Unit is null)
         {
-            // Chose "Tanpa ERP": QC still works, results stay local.
+            // Chose "Tanpa ERP": QC still works, results stay local and persist across restarts.
             SelectedUnit = null;
             PoNumber = string.Empty;
             PraQcCode = string.Empty;
@@ -228,11 +247,20 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
                 : "Belum terhubung ke unit ERP.";
             ErpSyncStatusColorBrush = System.Windows.Media.Brushes.LightGray;
             ApplyBadgeStyle(connected: false);
+
+            if (firstLoadOrSwitched)
+            {
+                HydrateForLocalOnly(nextDraftKey);
+            }
+
+            _draftPersistence.SaveLastSession(CurrentErpConnection);
             return;
         }
 
         PoNumber = connection.PoNumber ?? string.Empty;
-        PraQcCode = connection.Unit.PraQcCode;
+        PraQcCode = !string.IsNullOrWhiteSpace(connection.Unit.PraQcCode)
+            ? connection.Unit.PraQcCode
+            : connection.Unit.InternalId;
         SelectedUnit = connection.Unit;
 
         var unitName = !string.IsNullOrWhiteSpace(connection.Unit.CleanProductName)
@@ -241,10 +269,18 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
         ErpUnitDetails = FormatErpUnitDetails(unitName, connection.Unit.InternalId, connection.Unit.StatusLabel, connection.Unit.DestinationOutletName);
         HasErpUnitDetails = true;
         ErpSyncStatus = string.IsNullOrWhiteSpace(TesterName)
-            ? $"Terhubung ke unit ERP {connection.Unit.InternalId}. Hasil QC akan otomatis terikat ke kanban unit ini."
-            : $"Terhubung ke unit ERP {connection.Unit.InternalId}. Tester: {TesterName}. Hasil QC akan otomatis terikat ke kanban unit ini.";
+            ? $"Terhubung ke unit ERP {connection.Unit.InternalId}. Memuat data QC tersimpan..."
+            : $"Terhubung ke unit ERP {connection.Unit.InternalId}. Tester: {TesterName}. Memuat data QC tersimpan...";
         ErpSyncStatusColorBrush = System.Windows.Media.Brushes.LightGreen;
         ApplyBadgeStyle(connected: true);
+
+        if (firstLoadOrSwitched)
+        {
+            HydrateImmediateFromUnitAndDraft(connection.Unit, nextDraftKey);
+        }
+
+        _draftPersistence.SaveLastSession(CurrentErpConnection);
+        _ = HydrateUnitFromErpAsync(connection.Unit, nextDraftKey);
 
         // "Tipe/Model" wajib: tarik otomatis dari System Information setelah
         // terhubung ke ERP, lalu user tetap bisa edit/hapus dan ketik ulang.
@@ -319,15 +355,39 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
 
     partial void OnIsSyncingErpChanged(bool value) => SyncToErpCommand.NotifyCanExecuteChanged();
 
-    partial void OnPhysicalScoreChanged(string value) => UpdateChecklistSummary();
+    partial void OnPhysicalScoreChanged(string value)
+    {
+        UpdateChecklistSummary();
+        MarkDraftDirtyAndSave();
+    }
 
     partial void OnLaptopModelChanged(string value)
     {
         UpdateChecklistSummary();
         EnsureNotesTemplate();
+        MarkDraftDirtyAndSave();
     }
 
-    partial void OnCompletenessChanged(string value) => UpdateChecklistSummary();
+    partial void OnCompletenessChanged(string value)
+    {
+        UpdateChecklistSummary();
+        MarkDraftDirtyAndSave();
+    }
+
+    partial void OnNotesChanged(string value)
+    {
+        MarkDraftDirtyAndSave();
+    }
+
+    partial void OnQcStatusChanged(string value)
+    {
+        MarkDraftDirtyAndSave();
+    }
+
+    partial void OnBenchmarkActionStatusChanged(string value)
+    {
+        MarkDraftDirtyAndSave();
+    }
 
     partial void OnSelectedUnitChanged(PoUnitItem? value)
     {
@@ -359,7 +419,8 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
         INavigationService navigationService,
         IAudioFeedbackService audio,
         IErpSyncService erpSyncService,
-        ISystemInfoService systemInfoService)
+        ISystemInfoService systemInfoService,
+        IQcDraftPersistenceService draftPersistenceService)
     {
         _runner = runner;
         _feedback = feedback;
@@ -368,6 +429,7 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
         _audio = audio;
         _erpSyncService = erpSyncService;
         _systemInfoService = systemInfoService;
+        _draftPersistence = draftPersistenceService;
 
         _workspaceRoot = WorkspacePathService.FindWorkspaceRoot();
         _qcRoot = Path.Combine(_workspaceRoot, "tools", "qc");
@@ -410,6 +472,7 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
         OnPropertyChanged(nameof(BenchmarkChecklistItem));
         BuildBenchmarkOptions();
         RefreshData();
+        RestoreLastSessionOnStartup();
     }
 
     public ObservableCollection<QcChecklistItem> ChecklistItems { get; }
@@ -473,6 +536,7 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
 
     private void AddItem(string name, QcChecklistKind kind, string info, string iconFileName)
     {
+        _defaultInfoTexts[kind] = info;
         var item = new QcChecklistItem
         {
             Name = name,
@@ -537,13 +601,14 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
 
         if (e.PropertyName == nameof(QcChecklistItem.IsChecked))
         {
-            if (item.IsChecked && !_isAutoUpdatingChecks)
+            if (item.IsChecked && !_isAutoUpdatingChecks && !_isHydratingState)
             {
                 EnsureQcStartDate();
             }
 
             UpdateStatusText(item);
             UpdateChecklistSummary();
+            MarkDraftDirtyAndSave();
             return;
         }
 
@@ -558,6 +623,7 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
         {
             UpdateChecklistSummary();
             OnPropertyChanged(nameof(BenchmarkChecklistItem));
+            MarkDraftDirtyAndSave();
         }
     }
 
@@ -831,6 +897,7 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
 
             UpdateAllStatuses();
             UpdateChecklistSummary();
+            MarkDraftDirtyAndSave();
         }
         catch (Exception ex)
         {
@@ -2780,9 +2847,15 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
 
     private async Task SyncToErpAsync()
     {
-        if (string.IsNullOrWhiteSpace(PraQcCode))
+        var resolvedCode = !string.IsNullOrWhiteSpace(PraQcCode)
+            ? PraQcCode.Trim()
+            : (!string.IsNullOrWhiteSpace(SelectedUnit?.InternalId)
+                ? SelectedUnit.InternalId.Trim()
+                : (SelectedUnit?.SerialNumber ?? string.Empty).Trim());
+
+        if (string.IsNullOrWhiteSpace(resolvedCode))
         {
-            _feedback.ShowWarning("Pilih unit dari daftar PO terlebih dahulu sebelum kirim ke ERP.");
+            _feedback.ShowWarning("Pilih unit terlebih dahulu sebelum kirim ke ERP.");
             return;
         }
 
@@ -2891,8 +2964,10 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
             // 4. Bangun payload ERP (qcData.tests + numericTests) dengan QcStatus + TesterId
             var payload = new ErpQcPayload
             {
-                PraQcCode = PraQcCode.Trim(),
-                SerialNumber = sysInfo.BiosSerialNumber,
+                PraQcCode = resolvedCode,
+                SerialNumber = !string.IsNullOrWhiteSpace(sysInfo.BiosSerialNumber)
+                    ? sysInfo.BiosSerialNumber
+                    : (SelectedUnit?.SerialNumber ?? string.Empty),
                 Brand = _cachedSystemManufacturer,
                 // Tipe Laptop comes from the editable "Tipe/Model" box (auto-filled
                 // from System Information after ERP connect).
@@ -2920,10 +2995,13 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
 
             if (response.Success)
             {
+                _hasUnsyncedLocalEdits = false;
+                _lastSyncedAtUtc = DateTime.UtcNow;
+                SaveCurrentDraft();
                 ErpSyncStatus = $"Berhasil! Status: {payload.QcStatus}\n{response.Message}";
                 ErpSyncStatusColorBrush = System.Windows.Media.Brushes.LightGreen;
                 _audio.PlayAction();
-                _feedback.ShowInfo($"Hasil QC untuk {PraQcCode} berhasil dikirim ke ERP!\nStatus: {payload.QcStatus}");
+                _feedback.ShowInfo($"Hasil QC untuk {resolvedCode} berhasil dikirim ke ERP!\nStatus: {payload.QcStatus}");
             }
             else
             {
@@ -3153,6 +3231,540 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
         ErpSyncStatus = $"Terhubung ke {SelectedUnit.InternalId} ({SelectedUnit.Brand}){testerDesc}\nSekarang hasil QC akan otomatis terikat ke unit ini.";
         ErpSyncStatusColorBrush = System.Windows.Media.Brushes.LightGreen;
         _feedback.ShowInfo($"Berhasil terhubung ke unit {SelectedUnit.InternalId}.\nSekarang hasil QC akan terikat ke unit ini di ERP.");
+    }
+
+    public void SaveCurrentStateBeforeExit()
+    {
+        try
+        {
+            SaveCurrentDraft();
+            _draftPersistence.SaveLastSession(CurrentErpConnection);
+        }
+        catch (Exception ex)
+        {
+            _logger.Error("Gagal menyimpan state QC sebelum keluar aplikasi.", ex);
+        }
+    }
+
+    private void RestoreLastSessionOnStartup()
+    {
+        try
+        {
+            var lastSession = _draftPersistence.LoadLastSession();
+            if (lastSession is null)
+            {
+                _activeDraftKey = "NO_ERP";
+                HydrateForLocalOnly("NO_ERP");
+                return;
+            }
+
+            if (lastSession.Connected && !string.IsNullOrWhiteSpace(lastSession.InternalId))
+            {
+                ApplyErpConnection(lastSession.ToErpConnection());
+            }
+            else
+            {
+                var conn = lastSession.ToErpConnection();
+                SelectedTester = conn.Tester;
+                TesterName = conn.TesterName;
+                _activeDraftKey = "NO_ERP";
+                HydrateForLocalOnly("NO_ERP");
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.Error("Gagal memulihkan sesi QC terakhir saat startup.", ex);
+        }
+    }
+
+    private void MarkDraftDirtyAndSave()
+    {
+        if (_isHydratingState || _isAutoUpdatingChecks)
+        {
+            return;
+        }
+
+        _hasUnsyncedLocalEdits = true;
+        SaveCurrentDraft();
+    }
+
+    private void SaveCurrentDraft()
+    {
+        if (_isHydratingState)
+        {
+            return;
+        }
+
+        try
+        {
+            var key = string.IsNullOrWhiteSpace(_activeDraftKey)
+                ? _draftPersistence.ResolveUnitKey(CurrentErpConnection)
+                : _activeDraftKey;
+            _activeDraftKey = key;
+
+            var draft = new QcUnitDraftState
+            {
+                UnitKey = key,
+                InternalId = SelectedUnit?.InternalId ?? string.Empty,
+                PraQcCode = PraQcCode ?? string.Empty,
+                SerialNumber = SelectedUnit?.SerialNumber ?? string.Empty,
+                PoNumber = PoNumber ?? string.Empty,
+                Mode = ConnectionMode ?? string.Empty,
+                TesterId = SelectedTester?.Id ?? string.Empty,
+                TesterName = TesterName ?? string.Empty,
+                PhysicalScore = PhysicalScore ?? string.Empty,
+                LaptopModel = LaptopModel ?? string.Empty,
+                Completeness = Completeness ?? string.Empty,
+                QcStatus = string.IsNullOrWhiteSpace(QcStatus) ? "LULUS" : QcStatus,
+                Notes = Notes ?? string.Empty,
+                BenchmarkActionStatus = string.IsNullOrWhiteSpace(BenchmarkActionStatus) ? "Idle" : BenchmarkActionStatus,
+                BatteryHealthPercent = _batteryHealthPercent,
+                BatteryHealth2Percent = _batteryHealth2Percent,
+                StorageHealthPercent = _storageHealthPercent,
+                BatteryLifetimeMinutes = _batteryLifetimeMinutes,
+                TouchpadOk = _touchpadOk,
+                WifiOk = _wifiOk,
+                BacklightOk = _backlightOk,
+                MicOk = _micOk,
+                SyncedToErp = !_hasUnsyncedLocalEdits,
+                UpdatedAtUtc = DateTime.UtcNow,
+                LastSyncedAtUtc = _lastSyncedAtUtc,
+                Items = ChecklistItems.Select(i => new QcChecklistDraftItem
+                {
+                    KindName = i.Kind.ToString(),
+                    IsChecked = i.IsChecked,
+                    StatusText = i.StatusText ?? "-",
+                    ResultStatus = i.ResultStatus ?? string.Empty,
+                    ResultNote = i.ResultNote ?? string.Empty,
+                    ResultLabel = i.ResultLabel ?? string.Empty,
+                    ResultColor = i.ResultColor ?? "Transparent",
+                    HasResult = i.HasResult
+                }).ToList()
+            };
+
+            _draftPersistence.SaveDraft(draft);
+        }
+        catch (Exception ex)
+        {
+            _logger.Error("Gagal menyimpan draft QC unit.", ex);
+        }
+    }
+
+    private void ResetQcChecklistAndNumericState()
+    {
+        _batteryHealthPercent = null;
+        _batteryHealth2Percent = null;
+        _batteryHealthNote = string.Empty;
+        _storageHealthPercent = null;
+        _batteryLifetimeMinutes = null;
+        _lastPortResult = null;
+        _touchpadOk = false;
+        _backlightOk = false;
+        _micOk = false;
+        _qcStartDate = null;
+        _lastAutoFilledModel = string.Empty;
+        _hasUnsyncedLocalEdits = false;
+        _lastSyncedAtUtc = null;
+
+        PhysicalScore = string.Empty;
+        LaptopModel = string.Empty;
+        Completeness = string.Empty;
+        QcStatus = "LULUS";
+        BenchmarkActionStatus = "Idle";
+        Notes = string.Empty;
+
+        foreach (var item in ChecklistItems)
+        {
+            if (_defaultInfoTexts.TryGetValue(item.Kind, out var defaultInfo))
+            {
+                item.InfoText = defaultInfo;
+            }
+
+            item.IsChecked = false;
+            item.StatusText = "-";
+            item.ResultStatus = string.Empty;
+            item.ResultNote = string.Empty;
+            item.ResultLabel = string.Empty;
+            item.ResultColor = "Transparent";
+            item.HasResult = false;
+        }
+    }
+
+    private void HydrateForLocalOnly(string draftKey)
+    {
+        _isHydratingState = true;
+        try
+        {
+            ResetQcChecklistAndNumericState();
+            var localDraft = _draftPersistence.LoadDraft(draftKey);
+            if (localDraft is not null)
+            {
+                ApplyLocalDraftState(localDraft, overlayOnlyWhenUnsynced: false);
+            }
+
+            UpdateAllStatuses();
+            UpdateChecklistSummary();
+            OnPropertyChanged(nameof(BenchmarkChecklistItem));
+        }
+        finally
+        {
+            _isHydratingState = false;
+        }
+    }
+
+    private void HydrateImmediateFromUnitAndDraft(PoUnitItem unit, string draftKey)
+    {
+        _isHydratingState = true;
+        try
+        {
+            ResetQcChecklistAndNumericState();
+
+            if (unit.Tests.HasValue || unit.NumericTests.HasValue || !string.IsNullOrWhiteSpace(unit.Completeness))
+            {
+                ApplyErpSnapshotToViewModel(
+                    unit.Tests,
+                    unit.NumericTests,
+                    null,
+                    null,
+                    null,
+                    null,
+                    unit.Completeness,
+                    unit.Model,
+                    unit.Notes,
+                    unit.QcStatus);
+            }
+
+            var localDraft = _draftPersistence.LoadDraft(draftKey);
+            if (localDraft is not null)
+            {
+                ApplyLocalDraftState(localDraft, overlayOnlyWhenUnsynced: unit.Tests.HasValue);
+            }
+
+            UpdateAllStatuses();
+            UpdateChecklistSummary();
+            OnPropertyChanged(nameof(BenchmarkChecklistItem));
+        }
+        finally
+        {
+            _isHydratingState = false;
+        }
+    }
+
+    private async Task HydrateUnitFromErpAsync(PoUnitItem unit, string expectedDraftKey)
+    {
+        try
+        {
+            var lookupCode = !string.IsNullOrWhiteSpace(unit.InternalId)
+                ? unit.InternalId
+                : (!string.IsNullOrWhiteSpace(unit.PraQcCode) ? unit.PraQcCode : unit.SerialNumber);
+
+            if (string.IsNullOrWhiteSpace(lookupCode))
+            {
+                return;
+            }
+
+            var historyResp = await _erpSyncService.GetQcHistoryAsync(lookupCode);
+            var info = historyResp?.UnitInfo;
+
+            await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
+            {
+                if (!string.Equals(_activeDraftKey, expectedDraftKey, StringComparison.OrdinalIgnoreCase))
+                {
+                    return;
+                }
+
+                _isHydratingState = true;
+                try
+                {
+                    if (info is not null)
+                    {
+                        ApplyErpSnapshotToViewModel(
+                            info.Tests,
+                            info.NumericTests,
+                            info.BatteryHealth.HasValue ? (int)Math.Round(info.BatteryHealth.Value) : null,
+                            info.BatteryHealth2.HasValue ? (int)Math.Round(info.BatteryHealth2.Value) : null,
+                            info.StorageHealth.HasValue ? (int)Math.Round(info.StorageHealth.Value) : null,
+                            info.BatteryLifetimeMinutes.HasValue ? (int)Math.Round(info.BatteryLifetimeMinutes.Value) : null,
+                            info.Completeness,
+                            info.Model,
+                            null,
+                            info.QcStatus);
+                    }
+
+                    // Jika masih ada draft lokal yang belum tersinkron, pastikan progres lokal tetap dipertahankan di atas data server.
+                    var localDraft = _draftPersistence.LoadDraft(expectedDraftKey);
+                    if (localDraft is not null)
+                    {
+                        ApplyLocalDraftState(localDraft, overlayOnlyWhenUnsynced: info?.Tests is not null);
+                    }
+
+                    UpdateAllStatuses();
+                    UpdateChecklistSummary();
+                    OnPropertyChanged(nameof(BenchmarkChecklistItem));
+
+                    var testedCount = ChecklistItems.Count(i => i.HasResult);
+                    ErpSyncStatus = testedCount > 0
+                        ? $"Terhubung ke {unit.InternalId} · {testedCount} parameter QC tersinkron & siap dilanjutkan."
+                        : (string.IsNullOrWhiteSpace(TesterName)
+                            ? $"Terhubung ke unit ERP {unit.InternalId}. Hasil QC akan otomatis terikat ke kanban unit ini."
+                            : $"Terhubung ke unit ERP {unit.InternalId}. Tester: {TesterName}. Hasil QC akan otomatis terikat ke kanban unit ini.");
+                }
+                finally
+                {
+                    _isHydratingState = false;
+                }
+
+                SaveCurrentDraft();
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.Error("Gagal menyinkronkan data QC tersimpan dari ERP.", ex);
+        }
+    }
+
+    private void ApplyErpSnapshotToViewModel(
+        JsonElement? testsEl,
+        JsonElement? numericEl,
+        int? batteryHealthFallback,
+        int? batteryHealth2Fallback,
+        int? storageHealthFallback,
+        int? batteryLifetimeFallback,
+        string? erpCompleteness,
+        string? erpModel,
+        string? erpNotes,
+        string? erpQcStatus)
+    {
+        if (!string.IsNullOrWhiteSpace(erpCompleteness) && string.IsNullOrWhiteSpace(Completeness))
+        {
+            Completeness = erpCompleteness.Trim();
+        }
+
+        if (!string.IsNullOrWhiteSpace(erpModel) && string.IsNullOrWhiteSpace(LaptopModel))
+        {
+            LaptopModel = erpModel.Trim();
+            _lastAutoFilledModel = LaptopModel;
+        }
+
+        if (!string.IsNullOrWhiteSpace(erpQcStatus) && QcStatusOptions.Contains(erpQcStatus.Trim().ToUpperInvariant()))
+        {
+            QcStatus = erpQcStatus.Trim().ToUpperInvariant();
+        }
+
+        if (!string.IsNullOrWhiteSpace(erpNotes) && string.IsNullOrWhiteSpace(Notes))
+        {
+            Notes = erpNotes;
+        }
+
+        if (numericEl.HasValue && numericEl.Value.ValueKind == JsonValueKind.Object)
+        {
+            var nObj = numericEl.Value;
+            _storageHealthPercent = TryReadIntProp(nObj, "hddSsdHealth") ?? _storageHealthPercent;
+            _batteryHealthPercent = TryReadIntProp(nObj, "batteryHealth") ?? _batteryHealthPercent;
+            _batteryHealth2Percent = TryReadIntProp(nObj, "batteryHealth2") ?? _batteryHealth2Percent;
+            _batteryLifetimeMinutes = TryReadIntProp(nObj, "batteryLifetime") ?? _batteryLifetimeMinutes;
+
+            var phys = TryReadIntProp(nObj, "physicalCondition");
+            if (phys.HasValue && string.IsNullOrWhiteSpace(PhysicalScore))
+            {
+                PhysicalScore = phys.Value.ToString(CultureInfo.InvariantCulture);
+            }
+        }
+
+        _storageHealthPercent ??= storageHealthFallback;
+        _batteryHealthPercent ??= batteryHealthFallback;
+        _batteryHealth2Percent ??= batteryHealth2Fallback;
+        _batteryLifetimeMinutes ??= batteryLifetimeFallback;
+
+        if (testsEl.HasValue && testsEl.Value.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var prop in testsEl.Value.EnumerateObject())
+            {
+                var kindName = QcErpMapper.ReverseErpTestKey(prop.Name);
+                if (string.IsNullOrEmpty(kindName) || !Enum.TryParse<QcChecklistKind>(kindName, out var kind))
+                {
+                    continue;
+                }
+
+                var item = ChecklistItems.FirstOrDefault(x => x.Kind == kind);
+                if (item is null)
+                {
+                    continue;
+                }
+
+                var status = string.Empty;
+                var note = string.Empty;
+                if (prop.Value.ValueKind == JsonValueKind.Object)
+                {
+                    if (prop.Value.TryGetProperty("status", out var sProp) && sProp.ValueKind == JsonValueKind.String)
+                    {
+                        status = sProp.GetString() ?? string.Empty;
+                    }
+
+                    if (prop.Value.TryGetProperty("notes", out var nProp) && nProp.ValueKind == JsonValueKind.String)
+                    {
+                        note = nProp.GetString() ?? string.Empty;
+                    }
+                }
+                else if (prop.Value.ValueKind == JsonValueKind.String)
+                {
+                    status = prop.Value.GetString() ?? string.Empty;
+                }
+
+                var upper = status.Trim().ToUpperInvariant();
+                if (upper == "PASS")
+                {
+                    item.SetResult(Views.Windows.QcResultPopupWindow.QcResult.Pass, note);
+                    item.IsChecked = true;
+                }
+                else if (upper == "FAIL" || upper == "ISSUE")
+                {
+                    item.SetResult(Views.Windows.QcResultPopupWindow.QcResult.Fail, note);
+                    item.IsChecked = true;
+                }
+                else if (upper == "SKIP" && QcErpMapper.IsOptional(kindName))
+                {
+                    item.SetResult(Views.Windows.QcResultPopupWindow.QcResult.Skip, note);
+                    item.IsChecked = true;
+                }
+
+                if (kind == QcChecklistKind.Benchmark && item.HasResult)
+                {
+                    BenchmarkActionStatus = item.ResultStatus switch
+                    {
+                        "PASS" => "OK",
+                        "SKIP" => "- Optional",
+                        "FAIL" => "Fail",
+                        _ => "Idle"
+                    };
+                }
+            }
+        }
+
+        if (_storageHealthPercent.HasValue)
+        {
+            var shItem = ChecklistItems.FirstOrDefault(x => x.Kind == QcChecklistKind.StorageHealth);
+            if (shItem is not null && shItem.HasResult)
+            {
+                var suffix = shItem.ResultStatus == "PASS" ? " OK" : (shItem.ResultStatus == "FAIL" ? " X" : string.Empty);
+                shItem.ResultLabel = $"{_storageHealthPercent.Value}%{suffix}";
+                shItem.InfoText = $"Storage Health: {_storageHealthPercent.Value}%";
+            }
+        }
+
+        if (_batteryHealthPercent.HasValue)
+        {
+            var bhItem = ChecklistItems.FirstOrDefault(x => x.Kind == QcChecklistKind.BatteryHealth);
+            if (bhItem is not null && bhItem.HasResult)
+            {
+                var pctText = _batteryHealth2Percent.HasValue && _batteryHealth2Percent.Value > 0
+                    ? $"{_batteryHealthPercent.Value}% / {_batteryHealth2Percent.Value}%"
+                    : $"{_batteryHealthPercent.Value}%";
+                var suffix = bhItem.ResultStatus == "PASS" ? " OK" : (bhItem.ResultStatus == "FAIL" ? " X" : string.Empty);
+                bhItem.ResultLabel = $"{pctText}{suffix}";
+                bhItem.InfoText = _batteryHealth2Percent.HasValue && _batteryHealth2Percent.Value > 0
+                    ? $"Battery Health: {pctText} (dual battery)"
+                    : $"Battery Health: {pctText}";
+            }
+        }
+
+        if (_batteryLifetimeMinutes.HasValue && _batteryLifetimeMinutes.Value > 0)
+        {
+            var brItem = ChecklistItems.FirstOrDefault(x => x.Kind == QcChecklistKind.BatteryTest);
+            if (brItem is not null)
+            {
+                var hours = _batteryLifetimeMinutes.Value / 60;
+                var mins = _batteryLifetimeMinutes.Value % 60;
+                var timeLabel = hours > 0 ? $"{hours} jam {mins} menit" : $"{mins} menit";
+                if (!brItem.HasResult)
+                {
+                    brItem.SetResult(
+                        _batteryLifetimeMinutes.Value >= 60
+                            ? Views.Windows.QcResultPopupWindow.QcResult.Pass
+                            : Views.Windows.QcResultPopupWindow.QcResult.Fail);
+                }
+
+                brItem.ResultLabel = timeLabel;
+                brItem.InfoText = $"Battery Report: {timeLabel}";
+                brItem.IsChecked = true;
+            }
+        }
+    }
+
+    private void ApplyLocalDraftState(QcUnitDraftState draft, bool overlayOnlyWhenUnsynced)
+    {
+        var erpAlreadyHasResults = ChecklistItems.Any(i => i.HasResult);
+        var shouldOverlayAll = !overlayOnlyWhenUnsynced || !draft.SyncedToErp || !erpAlreadyHasResults;
+
+        if (!shouldOverlayAll)
+        {
+            return;
+        }
+
+        _hasUnsyncedLocalEdits = !draft.SyncedToErp;
+        _lastSyncedAtUtc = draft.LastSyncedAtUtc;
+
+        if (!string.IsNullOrWhiteSpace(draft.PhysicalScore)) PhysicalScore = draft.PhysicalScore;
+        if (!string.IsNullOrWhiteSpace(draft.LaptopModel)) LaptopModel = draft.LaptopModel;
+        if (!string.IsNullOrWhiteSpace(draft.Completeness)) Completeness = draft.Completeness;
+        if (!string.IsNullOrWhiteSpace(draft.QcStatus)) QcStatus = draft.QcStatus;
+        if (!string.IsNullOrWhiteSpace(draft.Notes)) Notes = draft.Notes;
+        if (!string.IsNullOrWhiteSpace(draft.BenchmarkActionStatus)) BenchmarkActionStatus = draft.BenchmarkActionStatus;
+
+        if (draft.BatteryHealthPercent.HasValue) _batteryHealthPercent = draft.BatteryHealthPercent;
+        if (draft.BatteryHealth2Percent.HasValue) _batteryHealth2Percent = draft.BatteryHealth2Percent;
+        if (draft.StorageHealthPercent.HasValue) _storageHealthPercent = draft.StorageHealthPercent;
+        if (draft.BatteryLifetimeMinutes.HasValue) _batteryLifetimeMinutes = draft.BatteryLifetimeMinutes;
+
+        _touchpadOk = draft.TouchpadOk || _touchpadOk;
+        _wifiOk = draft.WifiOk || _wifiOk;
+        _backlightOk = draft.BacklightOk || _backlightOk;
+        _micOk = draft.MicOk || _micOk;
+
+        foreach (var savedItem in draft.Items)
+        {
+            if (!Enum.TryParse<QcChecklistKind>(savedItem.KindName, out var kind))
+            {
+                continue;
+            }
+
+            var target = ChecklistItems.FirstOrDefault(x => x.Kind == kind);
+            if (target is null)
+            {
+                continue;
+            }
+
+            if (savedItem.HasResult || savedItem.IsChecked)
+            {
+                target.IsChecked = savedItem.IsChecked;
+                target.StatusText = string.IsNullOrWhiteSpace(savedItem.StatusText) ? "-" : savedItem.StatusText;
+                target.ResultStatus = savedItem.ResultStatus ?? string.Empty;
+                target.ResultNote = savedItem.ResultNote ?? string.Empty;
+                target.ResultLabel = savedItem.ResultLabel ?? string.Empty;
+                target.ResultColor = string.IsNullOrWhiteSpace(savedItem.ResultColor) ? "Transparent" : savedItem.ResultColor;
+                target.HasResult = savedItem.HasResult;
+            }
+        }
+    }
+
+    private static int? TryReadIntProp(JsonElement obj, string propName)
+    {
+        if (!obj.TryGetProperty(propName, out var prop))
+        {
+            return null;
+        }
+
+        if (prop.ValueKind == JsonValueKind.Number && prop.TryGetDouble(out var dbl))
+        {
+            return (int)Math.Round(dbl);
+        }
+
+        if (prop.ValueKind == JsonValueKind.String && double.TryParse(prop.GetString(), NumberStyles.Any, CultureInfo.InvariantCulture, out var parsed))
+        {
+            return (int)Math.Round(parsed);
+        }
+
+        return null;
     }
 
     [DllImport("kernel32.dll")]

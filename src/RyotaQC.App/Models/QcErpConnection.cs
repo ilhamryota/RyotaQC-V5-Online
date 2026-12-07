@@ -22,8 +22,8 @@ public sealed class QcErpConnection
     public string TesterName { get; init; } = string.Empty;
 
     /// <summary>
-    /// How the unit was chosen: "po" (No PO + kode unit) or "unit" (kode unit
-    /// only). Drives which codes the QC badge shows.
+    /// How the unit was chosen: "po" (No PO + kode unit), "unit" (kode unit
+    /// only), or "sn" (Serial Number). Drives which codes the QC badge shows.
     /// </summary>
     public string Mode { get; init; } = string.Empty;
 
@@ -41,9 +41,17 @@ public sealed class QcErpConnection
                 return "TANPA ERP";
             }
 
-            return Mode == "po" && !string.IsNullOrWhiteSpace(PoNumber)
-                ? $"PO {PoNumber}  ·  {UnitCode}"
-                : $"KODE UNIT  {UnitCode}";
+            if (Mode == "po" && !string.IsNullOrWhiteSpace(PoNumber))
+            {
+                return $"PO {PoNumber}  ·  {UnitCode}";
+            }
+
+            if (Mode == "sn" && !string.IsNullOrWhiteSpace(Unit.SerialNumber))
+            {
+                return $"SN {Unit.SerialNumber}  ·  {UnitCode}";
+            }
+
+            return $"KODE UNIT  {UnitCode}";
         }
     }
 }

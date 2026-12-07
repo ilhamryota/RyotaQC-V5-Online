@@ -172,4 +172,23 @@ public static class QcErpMapper
     /// Health verdict used by the popup flow: 70–100 → PASS, below 70 → FAIL.
     /// </summary>
     public static string HealthVerdict(int percent) => percent >= 70 ? "PASS" : "FAIL";
+
+    /// <summary>Reverse-maps an ERP qcData.tests key back to the RyotaQC checklist kind name.</summary>
+    public static string ReverseErpTestKey(string erpKey) => (erpKey ?? string.Empty).Trim() switch
+    {
+        "lcdTest" => "LcdTest",
+        "storageTest" => "StorageHealth",
+        "batteryTest" => "BatteryHealth",
+        "keyboard" => "KeyboardTest",
+        "audioSpeaker" => "AudioTest",
+        "stressTest" => "Benchmark",
+        "camera" => "Camera",
+        "touchscreen" => "TouchscreenTest",
+        "port" => "PortTest",
+        "touchpad" => "Touchpad",
+        "wifiTest" => "Wifi",
+        "backlight" => "Backlight",
+        "microphone" => "Mic",
+        _ => string.Empty
+    };
 }

@@ -429,6 +429,7 @@
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <RadioButton Grid.Column="0"
                                      x:Name="ModePoRadio"
@@ -442,8 +443,15 @@
                                      GroupName="ErpMode"
                                      Content="Via Kode Unit"
                                      Style="{StaticResource SegmentStyle}"
-                                     Margin="8,0,0,0"
+                                     Margin="6,0,0,0"
                                      Checked="ModeUnit_Checked" />
+                        <RadioButton Grid.Column="2"
+                                     x:Name="ModeSnRadio"
+                                     GroupName="ErpMode"
+                                     Content="Via Serial Number"
+                                     Style="{StaticResource SegmentStyle}"
+                                     Margin="6,0,0,0"
+                                     Checked="ModeSn_Checked" />
                     </Grid>
                 </Border>
 
@@ -542,6 +550,47 @@
                         </Border>
 
                         <TextBlock x:Name="UnitStatusText"
+                                   Foreground="#91A0B8"
+                                   FontSize="11.5"
+                                   TextWrapping="Wrap"
+                                   Margin="0,7,0,0" />
+                    </StackPanel>
+
+                    <!-- Serial Number mode -->
+                    <StackPanel x:Name="SnPanel" VerticalAlignment="Top" Visibility="Collapsed">
+                        <TextBlock Text="SERIAL NUMBER (SN)" Style="{StaticResource FieldLabelStyle}" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox Grid.Column="0"
+                                     x:Name="SnBox"
+                                     Style="{StaticResource InputStyle}"
+                                     ToolTip="Masukkan atau scan Serial Number laptop (contoh: PF2XXXX)" />
+                            <Button Grid.Column="1"
+                                    x:Name="SnSearchButton"
+                                    Content="Cari &#x2197;"
+                                    Click="SnSearch_Click"
+                                    Style="{StaticResource SmallButtonStyle}"
+                                    Width="88"
+                                    Height="38"
+                                    Margin="8,0,0,0" />
+                        </Grid>
+
+                        <TextBlock Text="DETAIL UNIT DITEMUKAN" Style="{StaticResource FieldLabelStyle}" Margin="0,12,0,6" />
+                        <Border CornerRadius="10" Background="#0B1424" BorderBrush="#253650" BorderThickness="1" Padding="11,8" Height="104">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <TextBlock x:Name="SnDetailText"
+                                           Foreground="#D5DCE8"
+                                           FontFamily="Consolas"
+                                           FontSize="11.5"
+                                           TextWrapping="Wrap"
+                                           Text="Belum ada Serial Number yang dicari." />
+                            </ScrollViewer>
+                        </Border>
+
+                        <TextBlock x:Name="SnStatusText"
                                    Foreground="#91A0B8"
                                    FontSize="11.5"
                                    TextWrapping="Wrap"

@@ -273,6 +273,19 @@ public partial class App : Application
         Environment.Exit(0);
     }
 
+    protected override void OnExit(ExitEventArgs e)
+    {
+        try
+        {
+            Services?.GetService<QualityControlPageViewModel>()?.SaveCurrentStateBeforeExit();
+        }
+        catch
+        {
+        }
+
+        base.OnExit(e);
+    }
+
     private static ServiceProvider ConfigureServices()
     {
         var services = new ServiceCollection();
@@ -291,6 +304,7 @@ public partial class App : Application
         services.AddSingleton<IAppUpdateService, AppUpdateService>();
         services.AddSingleton<IAudioFeedbackService, AudioFeedbackService>();
         services.AddSingleton<IErpSyncService, ErpSyncService>();
+        services.AddSingleton<IQcDraftPersistenceService, QcDraftPersistenceService>();
 
         services.AddSingleton<MainWindowViewModel>();
         services.AddSingleton<MainWindow>();
