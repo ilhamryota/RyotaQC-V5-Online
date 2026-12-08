@@ -44,9 +44,6 @@
     <AssemblyTitle>RyotaQC V5</AssemblyTitle>
     <Copyright>Copyright © RyotaQC</Copyright>
     <Version>5.1.7</Version>
-    <FileVersion>5.1.7.0</FileVersion>
-    <AssemblyVersion>5.1.7.0</AssemblyVersion>
-    <InformationalVersion>5.1.7</InformationalVersion>
     <!-- Prevent the SDK from appending the git commit hash to the
          informational version (Windows "Product version" would otherwise
          read e.g. "5.0.2+d34844f..." which is confusing). -->

@@ -142,7 +142,7 @@ public partial class App : Application
             // 1. Report how the previous install attempt ended. The result is
             //    read from the version actually present on disk, so an update
             //    that never landed can no longer pass silently.
-            var outcome = updateService.ConsumeInstallOutcome();
+            var outcome = WorkspacePathService.IsPortable ? null : updateService.ConsumeInstallOutcome();
             if (outcome is not null)
             {
                 ReportInstallOutcome(outcome);
@@ -152,7 +152,7 @@ public partial class App : Application
 
             // 2. A download that is already waiting for install comes first: it
             //    works offline and lets the user finish what was downloaded.
-            var ready = updateService.GetReadyUpdate();
+            var ready = WorkspacePathService.IsPortable ? null : updateService.GetReadyUpdate();
             if (ready is not null)
             {
                 ShowUpdateWindow(updateService, new AppUpdateInfo
@@ -187,7 +187,7 @@ public partial class App : Application
         {
             try
             {
-                if (MainWindow is null)
+                if (MainWindow is null || Windows.OfType<Views.Windows.UpdateWindow>().Any())
                 {
                     return;
                 }

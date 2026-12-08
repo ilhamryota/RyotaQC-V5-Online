@@ -4,6 +4,8 @@ namespace RyotaQC.App.Services;
 
 public static class WorkspacePathService
 {
+    public static bool IsPortable => File.Exists(Path.Combine(AppContext.BaseDirectory, "RyotaQC.portable"));
+
     public static string FindWorkspaceRoot()
     {
         var candidates = new[]
