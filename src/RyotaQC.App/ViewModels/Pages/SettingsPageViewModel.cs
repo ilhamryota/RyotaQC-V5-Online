@@ -121,6 +121,12 @@ public sealed partial class SettingsPageViewModel : ObservableObject
             }
 
             UpdateStatusText = $"Update tersedia: {update.FormattedVersion}";
+            var existing = Application.Current.Windows.OfType<UpdateWindow>().FirstOrDefault();
+            if (existing is not null)
+            {
+                existing.Activate();
+                return;
+            }
             var window = new UpdateWindow(_updateService, update, current)
             {
                 Owner = Application.Current.MainWindow

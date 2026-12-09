@@ -44,6 +44,19 @@ public partial class UpdateWindow : Window
         Closing += UpdateWindow_Closing;
 
         PopulateInfo();
+        if (WorkspacePathService.IsPortable)
+        {
+            TitleText.Text = "Update portable";
+            NoticeText.Text = $"Folder yang akan diperbarui: {AppContext.BaseDirectory}";
+            LaterButton.Visibility = Visibility.Visible;
+            UpdateButton.IsEnabled = !string.IsNullOrWhiteSpace(update.DownloadUrl) && !string.IsNullOrWhiteSpace(update.ChecksumsUrl);
+            UpdateButton.Content = "Perbarui portable";
+            StatusText.Text = UpdateButton.IsEnabled
+                ? "Aplikasi akan dibuka kembali setelah pembaruan. Biarkan flashdisk tetap terpasang."
+                : "ZIP portable atau SHA-256 belum tersedia pada rilis ini.";
+            DownloadLabel.Text = UpdateButton.IsEnabled ? "Siap mengunduh ZIP portable" : "Paket portable belum tersedia";
+            return;
+        }
 
         // A previous session may already have downloaded (and verified) this
         // exact target. In that case we skip straight to "install now / later".
@@ -194,6 +207,22 @@ public partial class UpdateWindow : Window
             DownloadProgress.Value = pct;
             PercentText.Text = $"{pct}%";
         });
+
+        if (WorkspacePathService.IsPortable)
+        {
+            try
+            {
+                await PortableUpdateService.PrepareAndStartAsync(_update, progress);
+                SetBusy(false);
+                Application.Current.Shutdown();
+            }
+            catch (Exception ex)
+            {
+                SetBusy(false);
+                ShowDownloadFailed(ex.Message);
+            }
+            return;
+        }
 
         var (ok, error) = await _updateService.DownloadUpdateAsync(_update, progress);
 

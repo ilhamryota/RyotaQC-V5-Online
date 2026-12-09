@@ -105,6 +105,25 @@ Aplikasi **otomatis cek update** 5 detik setelah dibuka. Jika ada versi baru:
 | **`Development`** | Source code project | Developer |
 | **`Production`** | EXE self-contained siap pakai | User / teknisi |
 
+## Cara Build Portable (flashdisk)
+
+Jalankan dari PowerShell di folder utama proyek.
+
+```powershell
+# 1. Publish aplikasi ke staging
+.\scripts\01-publish-release.ps1 -Version 5.1.7
+
+# 2. Buat folder USB dan ZIP portable
+.\scripts\03-build-portable.ps1 -Version 5.1.7 -CreateZip
+```
+
+Hasil build ada di `release\portable\`.
+
+- `RyotaQC-V5-Portable-win-x64-v5.1.7\` — salin seluruh folder ke flashdisk, lalu buka `RyotaQC.exe`.
+- `RyotaQC-V5-Portable-win-x64-v5.1.7.zip` — paket update portable untuk GitHub Releases.
+
+Saat teknisi memilih **Perbarui portable**, aplikasi memverifikasi ZIP dan mengekstraknya ke folder sementara di flashdisk. Setelah aplikasi ditutup, updater mengganti folder `App` dan membuka RyotaQC kembali. [Panduan distribusi dan update portable](docs/release-packaging.md)
+
 ## Cara Build Rilis (pipeline resmi)
 
 Selalu pakai pipeline di bawah — **jangan** compile installer langsung dari

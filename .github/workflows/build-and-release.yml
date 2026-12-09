@@ -2,6 +2,9 @@ name: Build and Release RyotaQC V5
 
 on:
   push:
+    branches-ignore:
+      - Production
+      - Development
     tags:
       - 'v*'
   workflow_dispatch:
@@ -22,6 +25,8 @@ jobs:
   build-and-release:
     name: Build & Release Windows Desktop App
     runs-on: windows-latest
+    env:
+      PORTABLE_ONLY: ${{ github.ref_type == 'branch' && github.ref_name != 'Production' && github.ref_name != 'Development' }}
 
     steps:
       - name: Checkout repository
@@ -36,6 +41,7 @@ jobs:
           dotnet-version: '10.0.x'
 
       - name: Install Inno Setup
+        if: env.PORTABLE_ONLY != 'true'
         shell: pwsh
         run: |
           Write-Host "Installing Inno Setup 6 via Chocolatey..." -ForegroundColor Cyan
@@ -64,7 +70,10 @@ jobs:
               $tag = "v5.1.7"
           }
 
-          if ($event -eq "workflow_dispatch" -and -not [string]::IsNullOrWhiteSpace($inputVer)) {
+          if ($env:PORTABLE_ONLY -eq "true") {
+              $project = [xml](Get-Content -Raw src/RyotaQC.App/RyotaQC.App.csproj)
+              $version = $project.SelectSingleNode('/Project/PropertyGroup/Version').InnerText
+          } elseif ($event -eq "workflow_dispatch" -and -not [string]::IsNullOrWhiteSpace($inputVer)) {
               $version = $inputVer.Trim()
           } else {
               $version = $tag.TrimStart('v').Trim()
@@ -128,7 +137,21 @@ jobs:
           $fileVer = (Get-Item $mainExe).VersionInfo.FileVersion
           Write-Host "Staging ready. RyotaQC.App.exe FileVersion: $fileVer" -ForegroundColor Green
 
+      - name: Package portable USB
+        shell: pwsh
+        run: ./scripts/03-build-portable.ps1 -Version $env:TARGET_VERSION -CreateZip
+
+      - name: Upload portable ZIP for branch testing
+        if: env.PORTABLE_ONLY == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: RyotaQC-Portable-USB
+          path: release/portable/RyotaQC-V5-Portable-win-x64-v*.zip
+          if-no-files-found: error
+          compression-level: 0
+
       - name: Compile Inno Setup Installer
+        if: env.PORTABLE_ONLY != 'true'
         shell: pwsh
         run: |
           $ver = $env:TARGET_VERSION
@@ -167,6 +190,7 @@ jobs:
           Write-Host "Setup EXE successfully generated: $setupExe ($exeSizeMb MB)" -ForegroundColor Green
 
       - name: Package Update ZIP and Compute SHA256
+        if: env.PORTABLE_ONLY != 'true'
         shell: pwsh
         run: |
           $ver = $env:TARGET_VERSION
@@ -200,7 +224,8 @@ jobs:
 
           Write-Host "Computing SHA256 checksums..." -ForegroundColor Cyan
           $lines = @()
-          foreach ($f in @($setupExe, $zipPath)) {
+          $portableZip = Join-Path $outputDir "portable/RyotaQC-V5-Portable-win-x64-v$ver.zip"
+          foreach ($f in @($setupExe, $zipPath, $portableZip)) {
             $h = (Get-FileHash $f -Algorithm SHA256).Hash
             $lines += ("{0}  {1}" -f $h, (Split-Path $f -Leaf))
           }
@@ -210,6 +235,7 @@ jobs:
           Get-Content $sumsPath | ForEach-Object { Write-Host "  $_" }
 
       - name: Upload Assets to GitHub Release
+        if: env.PORTABLE_ONLY != 'true'
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -222,6 +248,7 @@ jobs:
           $zipPath = Join-Path $outputDir "RyotaQC-V5-Update-v$ver.zip"
           $sumsPath = Join-Path $outputDir "SHA256SUMS.txt"
 
+          $portableZip = Join-Path $outputDir "portable/RyotaQC-V5-Portable-win-x64-v$ver.zip"
           Write-Host "Connecting to GitHub Releases for tag: $tag..." -ForegroundColor Cyan
           $rel = $null
           try {
@@ -232,7 +259,7 @@ jobs:
 
           if ($rel -and $rel.tagName) {
             Write-Host "Found release $tag (isDraft: $($rel.isDraft)). Uploading assets..." -ForegroundColor Cyan
-            gh release upload $tag $setupExe $zipPath $sumsPath --clobber
+            gh release upload $tag $setupExe $zipPath $portableZip $sumsPath --clobber
             if ($rel.isDraft) {
               Write-Host "Publishing release (undrafting)..." -ForegroundColor Green
               gh release edit $tag --draft=false
@@ -241,9 +268,9 @@ jobs:
             Write-Host "Release $tag does not exist. Creating release..." -ForegroundColor Cyan
             $notesFile = Join-Path $repoRoot "docs\RELEASE_NOTES_$tag.md"
             if (Test-Path $notesFile) {
-              gh release create $tag $setupExe $zipPath $sumsPath --title "RyotaQC V5 EsteraOne $tag" --notes-file $notesFile
+              gh release create $tag $setupExe $zipPath $portableZip $sumsPath --title "RyotaQC V5 EsteraOne $tag" --notes-file $notesFile
             } else {
-              gh release create $tag $setupExe $zipPath $sumsPath --title "RyotaQC V5 EsteraOne $tag" --generate-notes
+              gh release create $tag $setupExe $zipPath $portableZip $sumsPath --title "RyotaQC V5 EsteraOne $tag" --generate-notes
             }
           }
 

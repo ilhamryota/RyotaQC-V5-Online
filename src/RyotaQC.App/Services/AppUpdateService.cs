@@ -77,8 +77,12 @@ public sealed class AppUpdateService : IAppUpdateService
         {
             // Housekeeping before touching the network: report the outcome of a
             // previous update attempt and remove leftover temp folders.
-            CheckLegacyPendingMarker();
-            CleanupStaleTempFolders();
+            var portable = WorkspacePathService.IsPortable;
+            if (!portable)
+            {
+                CheckLegacyPendingMarker();
+                CleanupStaleTempFolders();
+            }
 
             using var request = new HttpRequestMessage(HttpMethod.Get, LatestReleaseApiUrl);
             request.Headers.Add("User-Agent", "RyotaQC-V5-Online-UpdateCheck");
@@ -157,6 +161,17 @@ public sealed class AppUpdateService : IAppUpdateService
                         continue;
                     }
 
+                    if (portable)
+                    {
+                        if (fileName.Equals($"RyotaQC-V5-Portable-win-x64-v{versionStr}.zip", StringComparison.OrdinalIgnoreCase))
+                        {
+                            zipUrl = url;
+                            zipName = fileName;
+                            zipSize = assetSize;
+                        }
+                        continue;
+                    }
+
                     // 1. Prefer the official installer EXE (highest priority).
                     if (setupUrl.Length == 0
                         && fileName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
@@ -168,8 +183,9 @@ public sealed class AppUpdateService : IAppUpdateService
                         continue;
                     }
 
-                    // 2. Remember the first ZIP as a fallback.
+                    // Portable USB packages are distributed separately from installer updates.
                     if (zipUrl.Length == 0
+                        && !fileName.Contains("Portable", StringComparison.OrdinalIgnoreCase)
                         && fileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
                     {
                         zipUrl = url;
@@ -860,7 +876,7 @@ public sealed class AppUpdateService : IAppUpdateService
     /// manifest (<c>&lt;hash&gt;  &lt;filename&gt;</c>), tolerating the
     /// "*filename" binary marker and extra whitespace.
     /// </summary>
-    private static string FindChecksumForAsset(string manifest, string assetName)
+    internal static string FindChecksumForAsset(string manifest, string assetName)
     {
         foreach (var rawLine in manifest.Split('\n'))
         {
