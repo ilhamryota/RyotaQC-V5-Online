@@ -259,6 +259,74 @@
                                      Margin="0,0,0,10"
                                      ToolTip="Contoh: Charger 65W, tas, dus. Otomatis masuk ke kolom Kelengkapan di ERP." />
 
+                            <!-- Pratinjau & Edit Spek Hardware sebelum Kirim ke ERP -->
+                            <Expander IsExpanded="{Binding IsSpecsExpanded, Mode=TwoWay}"
+                                      Margin="0,0,0,10"
+                                      Background="#FF0F1623"
+                                      BorderBrush="#FF1E293B"
+                                      BorderThickness="1"
+                                      Foreground="#FF93C5FD"
+                                      Padding="6,4">
+                                <Expander.Header>
+                                    <TextBlock Text="PRATINJAU &amp; EDIT SPEK KE ERP"
+                                               FontFamily="Bahnschrift SemiBold"
+                                               FontSize="11"
+                                               Foreground="#FF93C5FD"
+                                               VerticalAlignment="Center" />
+                                </Expander.Header>
+                                <StackPanel Margin="2,6,2,4">
+                                    <Button Content="Muat Ulang WMI Hardware"
+                                            Command="{Binding RefreshSpecsCommand}"
+                                            Style="{StaticResource RoundedActionButtonStyle}"
+                                            Height="28"
+                                            FontSize="11.5"
+                                            Margin="0,0,0,8"
+                                            HorizontalAlignment="Stretch" />
+
+                                    <TextBlock Text="SERIAL NUMBER BIOS" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                    <TextBox Text="{Binding SpecSerialNumber, UpdateSourceTrigger=PropertyChanged}"
+                                             Height="28" FontSize="12" Foreground="#FFF4F7FF" CaretBrush="#FFF4F7FF"
+                                             Background="#FF0B0F17" BorderBrush="#FF1E293B" Padding="7,0"
+                                             VerticalContentAlignment="Center" Margin="0,0,0,6" />
+
+                                    <TextBlock Text="PROCESSOR / CPU" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                    <TextBox Text="{Binding SpecProcessor, UpdateSourceTrigger=PropertyChanged}"
+                                             Height="28" FontSize="12" Foreground="#FFF4F7FF" CaretBrush="#FFF4F7FF"
+                                             Background="#FF0B0F17" BorderBrush="#FF1E293B" Padding="7,0"
+                                             VerticalContentAlignment="Center" Margin="0,0,0,6" />
+
+                                    <TextBlock Text="RAM" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                    <TextBox Text="{Binding SpecRam, UpdateSourceTrigger=PropertyChanged}"
+                                             Height="28" FontSize="12" Foreground="#FFF4F7FF" CaretBrush="#FFF4F7FF"
+                                             Background="#FF0B0F17" BorderBrush="#FF1E293B" Padding="7,0"
+                                             VerticalContentAlignment="Center" Margin="0,0,0,6" />
+
+                                    <TextBlock Text="STORAGE SSD" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                    <TextBox Text="{Binding SpecStorageSsd, UpdateSourceTrigger=PropertyChanged}"
+                                             Height="28" FontSize="12" Foreground="#FFF4F7FF" CaretBrush="#FFF4F7FF"
+                                             Background="#FF0B0F17" BorderBrush="#FF1E293B" Padding="7,0"
+                                             VerticalContentAlignment="Center" Margin="0,0,0,6" />
+
+                                    <TextBlock Text="STORAGE HDD" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                    <TextBox Text="{Binding SpecStorageHdd, UpdateSourceTrigger=PropertyChanged}"
+                                             Height="28" FontSize="12" Foreground="#FFF4F7FF" CaretBrush="#FFF4F7FF"
+                                             Background="#FF0B0F17" BorderBrush="#FF1E293B" Padding="7,0"
+                                             VerticalContentAlignment="Center" Margin="0,0,0,6" />
+
+                                    <TextBlock Text="VGA / GPU" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                    <TextBox Text="{Binding SpecVga, UpdateSourceTrigger=PropertyChanged}"
+                                             Height="28" FontSize="12" Foreground="#FFF4F7FF" CaretBrush="#FFF4F7FF"
+                                             Background="#FF0B0F17" BorderBrush="#FF1E293B" Padding="7,0"
+                                             VerticalContentAlignment="Center" Margin="0,0,0,6" />
+
+                                    <TextBlock Text="LAYAR / DISPLAY" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                    <TextBox Text="{Binding SpecDisplay, UpdateSourceTrigger=PropertyChanged}"
+                                             Height="28" FontSize="12" Foreground="#FFF4F7FF" CaretBrush="#FFF4F7FF"
+                                             Background="#FF0B0F17" BorderBrush="#FF1E293B" Padding="7,0"
+                                             VerticalContentAlignment="Center" Margin="0,0,0,2" />
+                                </StackPanel>
+                            </Expander>
+
                             <!-- Status dropdown -->
                             <TextBlock Text="STATUS QC"
                                        FontFamily="Bahnschrift SemiBold"

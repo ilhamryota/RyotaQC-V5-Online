@@ -18,8 +18,23 @@ public partial class TouchscreenTestWindow : Window
     private const int GridRows = 8;
     private readonly Border[,] _cells;
     private readonly int[,] _tapCounts;
+    private readonly Dictionary<int, (int col, int row)> _activeTouchCell = new();
+    private (int col, int row)? _activeMouseCell;
+    private DateTime _lastTouchEventUtc = DateTime.MinValue;
+    private Grid? _grid;
     private int _tappedCells;
     private readonly DispatcherTimer? _autoCloseTimer;
+
+    private static readonly SolidColorBrush TappedFillBrush = CreateFrozenBrush(Color.FromArgb(0xFF, 0x1E, 0x7A, 0x4B));
+    private static readonly SolidColorBrush TappedBorderBrush = CreateFrozenBrush(Color.FromArgb(0xFF, 0x39, 0xC8, 0x6B));
+    private static readonly SolidColorBrush GhostWarnForegroundBrush = CreateFrozenBrush(Color.FromArgb(0xFF, 0xFF, 0xE0, 0xA8));
+
+    private static SolidColorBrush CreateFrozenBrush(Color color)
+    {
+        var b = new SolidColorBrush(color);
+        b.Freeze();
+        return b;
+    }
 
     /// <summary>True if all cells were tapped (all green) when closed.</summary>
     public bool AllTapped { get; private set; }
@@ -78,9 +93,6 @@ public partial class TouchscreenTestWindow : Window
                 };
                 cell.Child = label;
 
-                cell.TouchDown += Cell_OnTapped;
-                cell.PreviewMouseLeftButtonDown += Cell_OnTapped;
-
                 Grid.SetColumn(cell, c);
                 Grid.SetRow(cell, r);
                 grid.Children.Add(cell);
@@ -88,35 +100,110 @@ public partial class TouchscreenTestWindow : Window
             }
         }
 
+        grid.Background = Brushes.Transparent;
+        grid.TouchDown += Grid_OnTouchDown;
+        grid.TouchMove += Grid_OnTouchMove;
+        grid.TouchUp += Grid_OnTouchUp;
+        grid.MouseLeftButtonDown += Grid_OnMouseLeftButtonDown;
+        grid.MouseMove += Grid_OnMouseMove;
+        grid.MouseLeftButtonUp += (_, _) => _activeMouseCell = null;
+
+        _grid = grid;
         TestGridContainer.Children.Add(grid);
     }
 
-    private void Cell_OnTapped(object? sender, InputEventArgs e)
+    private (int col, int row)? MapPointToCell(Point p)
     {
-        if (sender is not Border cell) return;
-        if (cell.Tag is not ValueTuple<int, int> tag) return;
+        if (_grid is null || _grid.ActualWidth <= 0 || _grid.ActualHeight <= 0)
+        {
+            return null;
+        }
 
-        var (c, r) = tag;
+        var c = Math.Clamp((int)(p.X / (_grid.ActualWidth / GridCols)), 0, GridCols - 1);
+        var r = Math.Clamp((int)(p.Y / (_grid.ActualHeight / GridRows)), 0, GridRows - 1);
+        return (c, r);
+    }
+
+    private void Grid_OnTouchDown(object? sender, TouchEventArgs e)
+    {
+        if (_grid is null) return;
+        _lastTouchEventUtc = DateTime.UtcNow;
+        if (MapPointToCell(e.GetTouchPoint(_grid).Position) is { } cellPos)
+        {
+            _activeTouchCell[e.TouchDevice.Id] = cellPos;
+            RegisterCellHit(cellPos.col, cellPos.row);
+        }
+        e.Handled = true;
+    }
+
+    private void Grid_OnTouchMove(object? sender, TouchEventArgs e)
+    {
+        if (_grid is null) return;
+        _lastTouchEventUtc = DateTime.UtcNow;
+        if (MapPointToCell(e.GetTouchPoint(_grid).Position) is { } cellPos)
+        {
+            if (!_activeTouchCell.TryGetValue(e.TouchDevice.Id, out var prev) || prev != cellPos)
+            {
+                _activeTouchCell[e.TouchDevice.Id] = cellPos;
+                RegisterCellHit(cellPos.col, cellPos.row);
+            }
+        }
+        e.Handled = true;
+    }
+
+    private void Grid_OnTouchUp(object? sender, TouchEventArgs e)
+    {
+        _lastTouchEventUtc = DateTime.UtcNow;
+        _activeTouchCell.Remove(e.TouchDevice.Id);
+    }
+
+    private void Grid_OnMouseLeftButtonDown(object? sender, MouseButtonEventArgs e)
+    {
+        if (_grid is null) return;
+        // Ignore Windows touch-promoted synthetic mouse events right after real Touch input.
+        if ((DateTime.UtcNow - _lastTouchEventUtc).TotalMilliseconds < 350) return;
+
+        if (MapPointToCell(e.GetPosition(_grid)) is { } cellPos)
+        {
+            _activeMouseCell = cellPos;
+            RegisterCellHit(cellPos.col, cellPos.row);
+        }
+        e.Handled = true;
+    }
+
+    private void Grid_OnMouseMove(object? sender, MouseEventArgs e)
+    {
+        if (_grid is null || e.LeftButton != MouseButtonState.Pressed) return;
+        if ((DateTime.UtcNow - _lastTouchEventUtc).TotalMilliseconds < 350) return;
+
+        if (MapPointToCell(e.GetPosition(_grid)) is { } cellPos)
+        {
+            if (_activeMouseCell != cellPos)
+            {
+                _activeMouseCell = cellPos;
+                RegisterCellHit(cellPos.col, cellPos.row);
+            }
+        }
+    }
+
+    private void RegisterCellHit(int c, int r)
+    {
+        var cell = _cells[c, r];
         _tapCounts[c, r]++;
 
         if (_tapCounts[c, r] == 1)
             _tappedCells++;
 
-        // Update cell: green background + tap count
-        cell.Background = new SolidColorBrush(Color.FromArgb(0xFF, 0x1E, 0x7A, 0x4B));
-        cell.BorderBrush = new SolidColorBrush(Color.FromArgb(0xFF, 0x39, 0xC8, 0x6B));
+        cell.Background = TappedFillBrush;
+        cell.BorderBrush = TappedBorderBrush;
 
         if (cell.Child is TextBlock label)
         {
             label.Text = _tapCounts[c, r].ToString();
-            // If tap count > 1, show yellow text (potential ghost/spam touch)
             if (_tapCounts[c, r] > 1)
-                label.Foreground = new SolidColorBrush(Color.FromArgb(0xFF, 0xFF, 0xE0, 0xA8));
+                label.Foreground = GhostWarnForegroundBrush;
         }
 
-        e.Handled = true;
-
-        // Check if all cells are tapped
         if (_tappedCells >= GridCols * GridRows)
         {
             DoneOverlay.Visibility = Visibility.Visible;

@@ -19,29 +19,63 @@ namespace RyotaQC.App.Services;
 public sealed class AudioFeedbackService : IAudioFeedbackService, IDisposable
 {
     private readonly string _toolsRoot;
+    private readonly IAppSettingsService _settingsService;
     private readonly List<MediaPlayer> _transientPlayers = [];
     private readonly object _sync = new();
     private bool _disposed;
+    private bool _isMovementMuted;
 
-    public AudioFeedbackService(IAppLogger logger)
+    public AudioFeedbackService(IAppLogger logger, IAppSettingsService settingsService)
     {
         _toolsRoot = ResolveToolsRoot();
         Logger = logger;
+        _settingsService = settingsService;
+        _isMovementMuted = _settingsService.Current.MuteUiSfx;
+        _settingsService.SettingsChanged += s =>
+        {
+            if (_isMovementMuted != s.MuteUiSfx)
+            {
+                _isMovementMuted = s.MuteUiSfx;
+                MuteChanged?.Invoke(_isMovementMuted);
+            }
+        };
     }
 
     private IAppLogger Logger { get; }
 
-    public bool IsMovementMuted { get; set; }
+    public event Action<bool>? MuteChanged;
+
+    public bool IsMovementMuted
+    {
+        get => _isMovementMuted;
+        set
+        {
+            if (_isMovementMuted == value)
+            {
+                return;
+            }
+
+            _isMovementMuted = value;
+            if (value)
+            {
+                StopActivePlayers();
+            }
+
+            if (_settingsService.Current.MuteUiSfx != value)
+            {
+                _settingsService.Current.MuteUiSfx = value;
+                _settingsService.Save(_settingsService.Current, out _);
+            }
+
+            MuteChanged?.Invoke(value);
+        }
+    }
 
     public void PlayEnter() => Play("In.mp3");
 
     public void PlayExit() => Play("Out.mp3");
 
-    public void PlayNavigate()
-    {
-        if (IsMovementMuted) return;
-        Play("Left Right.mp3");
-    }
+    public void PlayNavigate() => Play("Left Right.mp3");
 
     public void PlayAction() => Play("Action.mp3");
 
@@ -56,7 +90,7 @@ public sealed class AudioFeedbackService : IAudioFeedbackService, IDisposable
     /// </summary>
     private void Play(string fileName)
     {
-        if (_disposed)
+        if (_disposed || IsMovementMuted)
         {
             return;
         }
@@ -136,7 +170,11 @@ public sealed class AudioFeedbackService : IAudioFeedbackService, IDisposable
         }
 
         _disposed = true;
+        StopActivePlayers();
+    }
 
+    private void StopActivePlayers()
+    {
         List<MediaPlayer> toRelease;
         lock (_sync)
         {

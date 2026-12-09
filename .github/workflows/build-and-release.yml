@@ -10,13 +10,13 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version to build (e.g. 5.1.7)'
+        description: 'Version to build (e.g. 5.1.8)'
         required: false
-        default: '5.1.7'
+        default: '5.1.8'
       tag:
-        description: 'Git tag for the release (e.g. v5.1.7)'
+        description: 'Git tag for the release (e.g. v5.1.8)'
         required: false
-        default: 'v5.1.7'
+        default: 'v5.1.8'
 
 permissions:
   contents: write
@@ -67,7 +67,7 @@ jobs:
           } elseif (-not [string]::IsNullOrWhiteSpace($refName) -and $refName.StartsWith("v")) {
               $tag = $refName.Trim()
           } else {
-              $tag = "v5.1.7"
+              $tag = "v5.1.8"
           }
 
           if ($env:PORTABLE_ONLY -eq "true") {
@@ -121,6 +121,11 @@ jobs:
 
           Write-Host "Copying published files to staging..." -ForegroundColor Cyan
           Copy-Item -Path "$publishDir\*" -Destination $stageDir -Recurse -Force
+
+          if (Test-Path "tools\remote") {
+            Write-Host "Excluding legacy tools/remote scripts from release payload..." -ForegroundColor Yellow
+            Remove-Item -Path "tools\remote" -Recurse -Force
+          }
 
           if (Test-Path "tools") {
             Write-Host "Bundling tools folder..." -ForegroundColor Cyan

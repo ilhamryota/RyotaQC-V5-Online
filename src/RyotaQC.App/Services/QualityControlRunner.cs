@@ -47,7 +47,14 @@ public sealed class QualityControlRunner : IQualityControlRunner
 
     public void RunKeyboardTest() => RunFolderExecutable("Keyboard Test");
 
-    public void RunCameraTest() => LaunchUri("microsoft.windows.camera:", "Camera Test");
+    public CameraTestResult RunCameraTest()
+    {
+        var window = new CameraTestWindow();
+        _audio.PlayLaunch();
+        ShowDialog(window);
+        _audio.PlayClose();
+        return window.TestResult;
+    }
 
     public void RunAudioTest()
     {

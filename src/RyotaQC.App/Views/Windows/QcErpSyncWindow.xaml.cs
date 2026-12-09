@@ -28,6 +28,7 @@ public partial class QcErpSyncWindow : Window
     private readonly IErpSyncService _erpSync;
     private readonly QcErpConnection _current;
     private readonly ObservableCollection<PoUnitItem> _poUnits = new();
+    private readonly ObservableCollection<PoUnitItem> _queueUnits = new();
     private readonly ObservableCollection<TesterInfo> _testers = new();
 
     private PoUnitItem? _selectedUnit;
@@ -51,6 +52,8 @@ public partial class QcErpSyncWindow : Window
 
         PoUnitCombo.ItemsSource = _poUnits;
         PoUnitCombo.SelectionChanged += PoUnitCombo_SelectionChanged;
+
+        QueueUnitList.ItemsSource = _queueUnits;
 
         TesterCombo.ItemsSource = _testers;
         TesterCombo.SelectionChanged += (_, _) => UpdateConnectButton();
@@ -85,6 +88,7 @@ public partial class QcErpSyncWindow : Window
         PoPanel.Visibility = Visibility.Collapsed;
         UnitPanel.Visibility = Visibility.Collapsed;
         SnPanel.Visibility = Visibility.Collapsed;
+        QueuePanel.Visibility = Visibility.Collapsed;
         ConnectButton.Visibility = Visibility.Collapsed;
         FooterStatusText.Text = "Klik Lanjutkan untuk memakai unit ini, atau Ganti untuk memilih unit lain.";
     }
@@ -181,7 +185,7 @@ public partial class QcErpSyncWindow : Window
 
     private void ModePo_Checked(object sender, RoutedEventArgs e)
     {
-        if (PoPanel is null || UnitPanel is null || SnPanel is null)
+        if (PoPanel is null || UnitPanel is null || SnPanel is null || QueuePanel is null)
         {
             return;
         }
@@ -190,12 +194,13 @@ public partial class QcErpSyncWindow : Window
         PoPanel.Visibility = Visibility.Visible;
         UnitPanel.Visibility = Visibility.Collapsed;
         SnPanel.Visibility = Visibility.Collapsed;
+        QueuePanel.Visibility = Visibility.Collapsed;
         UpdateConnectButton();
     }
 
     private void ModeUnit_Checked(object sender, RoutedEventArgs e)
     {
-        if (PoPanel is null || UnitPanel is null || SnPanel is null)
+        if (PoPanel is null || UnitPanel is null || SnPanel is null || QueuePanel is null)
         {
             return;
         }
@@ -204,12 +209,13 @@ public partial class QcErpSyncWindow : Window
         PoPanel.Visibility = Visibility.Collapsed;
         UnitPanel.Visibility = Visibility.Visible;
         SnPanel.Visibility = Visibility.Collapsed;
+        QueuePanel.Visibility = Visibility.Collapsed;
         UpdateConnectButton();
     }
 
     private void ModeSn_Checked(object sender, RoutedEventArgs e)
     {
-        if (PoPanel is null || UnitPanel is null || SnPanel is null)
+        if (PoPanel is null || UnitPanel is null || SnPanel is null || QueuePanel is null)
         {
             return;
         }
@@ -218,7 +224,28 @@ public partial class QcErpSyncWindow : Window
         PoPanel.Visibility = Visibility.Collapsed;
         UnitPanel.Visibility = Visibility.Collapsed;
         SnPanel.Visibility = Visibility.Visible;
+        QueuePanel.Visibility = Visibility.Collapsed;
         UpdateConnectButton();
+    }
+
+    private async void ModeQueue_Checked(object sender, RoutedEventArgs e)
+    {
+        if (PoPanel is null || UnitPanel is null || SnPanel is null || QueuePanel is null)
+        {
+            return;
+        }
+
+        _selectedMode = "queue";
+        PoPanel.Visibility = Visibility.Collapsed;
+        UnitPanel.Visibility = Visibility.Collapsed;
+        SnPanel.Visibility = Visibility.Collapsed;
+        QueuePanel.Visibility = Visibility.Visible;
+        UpdateConnectButton();
+
+        if (_queueUnits.Count == 0)
+        {
+            await LoadLiveQueueAsync();
+        }
     }
 
     private void UpdateConnectButton(bool updateHint = true)
@@ -358,12 +385,23 @@ public partial class QcErpSyncWindow : Window
             if (result is { Success: true, Data: not null })
             {
                 var d = result.Data;
-                _selectedUnit = BuildPoUnitItem(d, code);
-                _selectedPoNumberFromLookup = d.PoNumber ?? string.Empty;
+                var candidate = BuildPoUnitItem(d, code);
+                UnitDetailText.Text = FormatLookupUnitDetails(d, candidate.InternalId);
 
-                UnitDetailText.Text = FormatLookupUnitDetails(d, _selectedUnit.InternalId);
-                UnitStatusText.Text = _selectedUnit.InternalId;
-                SetFooter($"Unit '{_selectedUnit.InternalId}' ditemukan. Klik Hubungkan ke ERP.", "#39C86B");
+                if (string.Equals(d.Status, "SOLD", StringComparison.OrdinalIgnoreCase))
+                {
+                    _selectedUnit = null;
+                    _selectedPoNumberFromLookup = string.Empty;
+                    UnitStatusText.Text = $"DITOLAK: {candidate.InternalId} sudah berstatus SOLD.";
+                    SetFooter($"Unit '{candidate.InternalId}' sudah berstatus SOLD (Terjual) dan terkunci dari QC.", "#FF6B6B");
+                }
+                else
+                {
+                    _selectedUnit = candidate;
+                    _selectedPoNumberFromLookup = d.PoNumber ?? string.Empty;
+                    UnitStatusText.Text = _selectedUnit.InternalId;
+                    SetFooter($"Unit '{_selectedUnit.InternalId}' ditemukan. Klik Hubungkan ke ERP.", "#39C86B");
+                }
             }
             else
             {
@@ -415,12 +453,23 @@ public partial class QcErpSyncWindow : Window
             if (result is { Success: true, Data: not null })
             {
                 var d = result.Data;
-                _selectedUnit = BuildPoUnitItem(d, serial);
-                _selectedPoNumberFromLookup = d.PoNumber ?? string.Empty;
+                var candidate = BuildPoUnitItem(d, serial);
+                SnDetailText.Text = FormatLookupUnitDetails(d, candidate.InternalId);
 
-                SnDetailText.Text = FormatLookupUnitDetails(d, _selectedUnit.InternalId);
-                SnStatusText.Text = $"{_selectedUnit.InternalId} · SN: {d.SerialNumber}";
-                SetFooter($"Unit '{_selectedUnit.InternalId}' (SN {d.SerialNumber}) ditemukan. Klik Hubungkan ke ERP.", "#39C86B");
+                if (string.Equals(d.Status, "SOLD", StringComparison.OrdinalIgnoreCase))
+                {
+                    _selectedUnit = null;
+                    _selectedPoNumberFromLookup = string.Empty;
+                    SnStatusText.Text = $"DITOLAK: {candidate.InternalId} (SN: {d.SerialNumber}) sudah berstatus SOLD.";
+                    SetFooter($"Unit '{candidate.InternalId}' sudah berstatus SOLD (Terjual) dan terkunci dari QC.", "#FF6B6B");
+                }
+                else
+                {
+                    _selectedUnit = candidate;
+                    _selectedPoNumberFromLookup = d.PoNumber ?? string.Empty;
+                    SnStatusText.Text = $"{_selectedUnit.InternalId} · SN: {d.SerialNumber}";
+                    SetFooter($"Unit '{_selectedUnit.InternalId}' (SN {d.SerialNumber}) ditemukan. Klik Hubungkan ke ERP.", "#39C86B");
+                }
             }
             else
             {
@@ -447,6 +496,7 @@ public partial class QcErpSyncWindow : Window
         PraQcCode = string.IsNullOrWhiteSpace(d.PraQcCode) ? d.InternalId : d.PraQcCode,
         InternalId = string.IsNullOrWhiteSpace(d.InternalId) ? fallbackCode : d.InternalId,
         SerialNumber = d.SerialNumber,
+        PoNumber = d.PoNumber ?? string.Empty,
         Status = d.Status,
         QcColumn = d.QcColumn,
         ProductName = d.ProductName,
@@ -459,6 +509,88 @@ public partial class QcErpSyncWindow : Window
         Tests = d.Tests,
         NumericTests = d.NumericTests
     };
+
+    // =====================================================================
+    // Live QC Queue
+    // =====================================================================
+
+    private async Task LoadLiveQueueAsync()
+    {
+        if (QueueRefreshButton is not null) QueueRefreshButton.IsEnabled = false;
+        QueueStatusText.Text = "Memuat antrean QC live dari ERP Hub...";
+        SetFooter("Memuat daftar antrean QC...", "#4CA7FF");
+
+        try
+        {
+            var result = await _erpSync.GetLiveQueueAsync(QueueSearchBox?.Text);
+            _queueUnits.Clear();
+            if (result is { Success: true, Data: not null } && result.Data.Units.Count > 0)
+            {
+                foreach (var unit in result.Data.Units)
+                {
+                    _queueUnits.Add(unit);
+                }
+
+                QueueStatusText.Text = $"{result.Data.Units.Count} unit aktif di antrean/running. Klik unit untuk memilih.";
+                SetFooter("Pilih unit pada antrean lalu klik Hubungkan ke ERP.", "#39C86B");
+            }
+            else
+            {
+                QueueStatusText.Text = result?.Message ?? "Tidak ada unit di Antrean / Tes Running saat ini.";
+                SetFooter(QueueStatusText.Text, "#F0A020");
+            }
+        }
+        catch (Exception ex)
+        {
+            QueueStatusText.Text = $"Gagal memuat antrean: {ex.Message}";
+            SetFooter(QueueStatusText.Text, "#FF6B6B");
+        }
+        finally
+        {
+            if (QueueRefreshButton is not null) QueueRefreshButton.IsEnabled = true;
+            UpdateConnectButton(updateHint: false);
+        }
+    }
+
+    private async void QueueRefresh_Click(object sender, RoutedEventArgs e)
+    {
+        await LoadLiveQueueAsync();
+    }
+
+    private async void QueueSearchBox_OnKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            await LoadLiveQueueAsync();
+        }
+    }
+
+    private void QueueUnitList_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (QueueUnitList.SelectedItem is PoUnitItem item)
+        {
+            _selectedUnit = item;
+            _selectedPoNumberFromLookup = item.PoNumber ?? string.Empty;
+            QueueStatusText.Text = $"Dipilih: {item.InternalId} · {item.CleanProductName}";
+            SetFooter($"Unit '{item.InternalId}' dipilih. Klik Hubungkan ke ERP.", "#39C86B");
+        }
+        else
+        {
+            _selectedUnit = null;
+        }
+
+        UpdateConnectButton(updateHint: false);
+    }
+
+    private void QueueUnitList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (QueueUnitList.SelectedItem is PoUnitItem item && !string.Equals(item.Status, "SOLD", StringComparison.OrdinalIgnoreCase))
+        {
+            _selectedUnit = item;
+            _selectedPoNumberFromLookup = item.PoNumber ?? string.Empty;
+            Connect_Click(sender, new RoutedEventArgs());
+        }
+    }
 
     private static string FormatLookupUnitDetails(ErpUnitData d, string internalId) =>
         $"Kode Unit   : {internalId}\n" +
@@ -482,12 +614,18 @@ public partial class QcErpSyncWindow : Window
             return;
         }
 
+        if (string.Equals(_selectedUnit.Status, "SOLD", StringComparison.OrdinalIgnoreCase))
+        {
+            SetFooter($"DITOLAK: Unit '{_selectedUnit.InternalId}' sudah berstatus SOLD dan terkunci.", "#FF6B6B");
+            return;
+        }
+
         var tester = ResolveTester();
         // QC-TESTER (20261106): tester opsional. Jangan blokir koneksi bila kosong.
 
         var poNumber = _selectedMode == "po"
             ? (PoBox.Text ?? string.Empty).Trim()
-            : _selectedPoNumberFromLookup;
+            : (!string.IsNullOrWhiteSpace(_selectedUnit.PoNumber) ? _selectedUnit.PoNumber : _selectedPoNumberFromLookup);
 
         Result = new QcErpConnection
         {
@@ -532,6 +670,7 @@ public partial class QcErpSyncWindow : Window
         PoPanel.Visibility = _selectedMode == "po" ? Visibility.Visible : Visibility.Collapsed;
         UnitPanel.Visibility = _selectedMode == "unit" ? Visibility.Visible : Visibility.Collapsed;
         SnPanel.Visibility = _selectedMode == "sn" ? Visibility.Visible : Visibility.Collapsed;
+        QueuePanel.Visibility = _selectedMode == "queue" ? Visibility.Visible : Visibility.Collapsed;
         ConnectButton.Visibility = Visibility.Visible;
         FooterStatusText.Text = "Pilih kode unit terlebih dahulu.";
         UpdateConnectButton();

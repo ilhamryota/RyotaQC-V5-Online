@@ -13,7 +13,7 @@ Urutan paling aman:
 
 ## 1) Publish release + staging
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\01-publish-release.ps1 -Version 5.1.7
+powershell -ExecutionPolicy Bypass -File .\scripts\01-publish-release.ps1 -Version 5.1.8
 ```
 
 Output utama:
@@ -22,35 +22,35 @@ Output utama:
 ## 2) Build Setup EXE (Inno Setup)
 Jika Inno Setup terinstall default:
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\02-build-setup.ps1 -Version 5.1.7
+powershell -ExecutionPolicy Bypass -File .\scripts\02-build-setup.ps1 -Version 5.1.8
 ```
 
 Jika lokasi `ISCC.exe` custom:
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\02-build-setup.ps1 -Version 5.1.7 -InnoCompilerPath "C:\Path\To\ISCC.exe"
+powershell -ExecutionPolicy Bypass -File .\scripts\02-build-setup.ps1 -Version 5.1.8 -InnoCompilerPath "C:\Path\To\ISCC.exe"
 ```
 
 Output:
-- `release\RyotaQC-V5-Setup-x64-v5.1.7.exe`
+- `release\RyotaQC-V5-Setup-x64-v5.1.8.exe`
 
 ## 3) Build Portable
 Untuk membuat paket USB secara lokal, jalankan langkah 1 dan 3 dengan versi yang sama dengan proyek. Inno Setup hanya diperlukan untuk langkah 2.
 
 ### Opsi cepat (direkomendasikan): folder portable
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\03-build-portable.ps1 -Version 5.1.7
+powershell -ExecutionPolicy Bypass -File .\scripts\03-build-portable.ps1 -Version 5.1.8
 ```
 
 Output:
-- `release\portable\RyotaQC-V5-Portable-win-x64-v5.1.7\`
+- `release\portable\RyotaQC-V5-Portable-win-x64-v5.1.8\`
 
 ### Opsi tambahan: sekalian ZIP
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\03-build-portable.ps1 -Version 5.1.7 -CreateZip
+powershell -ExecutionPolicy Bypass -File .\scripts\03-build-portable.ps1 -Version 5.1.8 -CreateZip
 ```
 
 Output tambahan:
-- `release\portable\RyotaQC-V5-Portable-win-x64-v5.1.7.zip`
+- `release\portable\RyotaQC-V5-Portable-win-x64-v5.1.8.zip`
 
 ### Distribusi ke flashdisk
 

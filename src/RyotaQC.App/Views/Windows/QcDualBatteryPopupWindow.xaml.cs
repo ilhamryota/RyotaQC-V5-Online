@@ -19,7 +19,8 @@ public partial class QcDualBatteryPopupWindow : Window
     public QcDualBatteryPopupWindow(
         string title = "Battery Health",
         string question = "Masukkan nilai Battery Health dari battery report:",
-        int? prefillHealth1 = null)
+        int? prefillHealth1 = null,
+        int? prefillHealth2 = null)
     {
         InitializeComponent();
         TitleText.Text = title;
@@ -28,6 +29,11 @@ public partial class QcDualBatteryPopupWindow : Window
         if (prefillHealth1.HasValue && prefillHealth1.Value > 0)
         {
             Health1Box.Text = prefillHealth1.Value.ToString();
+        }
+
+        if (prefillHealth2.HasValue && prefillHealth2.Value > 0)
+        {
+            Health2Box.Text = prefillHealth2.Value.ToString();
         }
 
         Health1Box.Focus();
@@ -72,9 +78,10 @@ public partial class QcDualBatteryPopupWindow : Window
     public static (int health1, int health2) Show(
         string title = "Battery Health",
         string question = "Masukkan nilai Battery Health dari battery report:",
-        int? prefillHealth1 = null)
+        int? prefillHealth1 = null,
+        int? prefillHealth2 = null)
     {
-        var popup = new QcDualBatteryPopupWindow(title, question, prefillHealth1);
+        var popup = new QcDualBatteryPopupWindow(title, question, prefillHealth1, prefillHealth2);
         if (popup.ShowDialog() == true)
         {
             return (popup.Health1, popup.Health2);

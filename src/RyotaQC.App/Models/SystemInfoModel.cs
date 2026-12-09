@@ -8,6 +8,12 @@ public sealed class SystemInfoModel
 
     public string SystemModel { get; init; } = "N/A";
 
+    /// <summary>Manufacturer from Win32_ComputerSystem (e.g. "LENOVO", "HP").</summary>
+    public string SystemManufacturer { get; init; } = string.Empty;
+
+    /// <summary>Human-friendly product name from Win32_ComputerSystemProduct.Version (e.g. "ThinkPad X390").</summary>
+    public string SystemProductVersion { get; init; } = string.Empty;
+
     public string LoggedInUser { get; init; } = "N/A";
 
     public string BiosSerialNumber { get; init; } = "N/A";

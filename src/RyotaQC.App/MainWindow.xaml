@@ -97,8 +97,9 @@
 
         <Border Grid.RowSpan="2" Background="#16060E1C" IsHitTestVisible="False" />
 
-        <!-- Minimal window controls (top-right) -->
-        <StackPanel Grid.Row="0"
+        <!-- Minimal window controls (top-right, hidden when HomeScreen has its own header bar) -->
+        <StackPanel x:Name="TopWindowControls"
+                    Grid.Row="0"
                     Orientation="Horizontal"
                     HorizontalAlignment="Right"
                     VerticalAlignment="Center"
@@ -106,7 +107,7 @@
                     Panel.ZIndex="1100">
             <Button x:Name="MuteMovementAudioButton"
                     Content="&#xE767;"
-                    ToolTip="Mute SFX Navigasi Panah"
+                    ToolTip="Mute SFX Navigasi &amp; Menu"
                     Style="{StaticResource TitleBarButtonStyle}"
                     Click="MuteMovementAudio_OnClick" />
             <Button Content="&#xE921;" Style="{StaticResource TitleBarButtonStyle}" Click="Minimize_OnClick" />

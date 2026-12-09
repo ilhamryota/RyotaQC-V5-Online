@@ -1,0 +1,201 @@
+<Window x:Class="RyotaQC.App.Views.Windows.CameraTestWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Camera Test — Live Preview"
+        Width="860"
+        Height="620"
+        WindowStartupLocation="CenterOwner"
+        Background="#FF0B0F17"
+        Closing="Window_OnClosing">
+    <Grid Margin="14">
+        <Border Background="#FF111827"
+                BorderBrush="#FF1E293B"
+                BorderThickness="1"
+                CornerRadius="12"
+                Padding="16">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <!-- Header -->
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="Webcam Test (Live Preview)"
+                                   FontFamily="Segoe UI"
+                                   FontSize="20"
+                                   FontWeight="Bold"
+                                   Foreground="#FFF8FAFC" />
+                        <TextBlock x:Name="SubtitleText"
+                                   Text="Pratinjau kamera langsung di dalam aplikasi tanpa ketergantungan Windows Camera."
+                                   Margin="0,3,0,0"
+                                   FontFamily="Segoe UI"
+                                   FontSize="12.5"
+                                   Foreground="#FF94A3B8" />
+                    </StackPanel>
+                    <Border Grid.Column="1"
+                            CornerRadius="8"
+                            Background="#FF0F172A"
+                            BorderBrush="#FF1E293B"
+                            BorderThickness="1"
+                            Padding="10,6"
+                            VerticalAlignment="Center">
+                        <TextBlock x:Name="ResolutionBadgeText"
+                                   Text="Memeriksa perangkat..."
+                                   FontFamily="Consolas"
+                                   FontSize="12"
+                                   Foreground="#FF60A5FA" />
+                    </Border>
+                </Grid>
+
+                <!-- Controls Row -->
+                <Grid Grid.Row="1" Margin="0,12,0,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <ComboBox x:Name="CameraSelector"
+                              Height="36"
+                              Background="#FF0F172A"
+                              Foreground="#FFF8FAFC"
+                              BorderBrush="#FF334155"
+                              SelectionChanged="CameraSelector_OnSelectionChanged" />
+                    <Button x:Name="RefreshBtn"
+                            Grid.Column="1"
+                            Content="Refresh Kamera"
+                            Height="36"
+                            Padding="14,0"
+                            Margin="10,0,0,0"
+                            Style="{StaticResource RoundedActionButtonStyle}"
+                            Click="RefreshCameras_OnClick" />
+                    <Button x:Name="MirrorBtn"
+                            Grid.Column="2"
+                            Content="Mirror: OFF"
+                            Height="36"
+                            Padding="14,0"
+                            Margin="8,0,0,0"
+                            Style="{StaticResource RoundedActionButtonStyle}"
+                            Click="ToggleMirror_OnClick" />
+                    <Button Grid.Column="3"
+                            Content="Buka Windows Camera"
+                            Height="36"
+                            Padding="14,0"
+                            Margin="8,0,0,0"
+                            Style="{StaticResource RoundedActionButtonStyle}"
+                            Click="OpenWindowsCamera_OnClick" />
+                </Grid>
+
+                <!-- Preview viewport -->
+                <Border Grid.Row="2"
+                        CornerRadius="10"
+                        Background="#FF050811"
+                        BorderBrush="#FF1E293B"
+                        BorderThickness="1"
+                        ClipToBounds="True">
+                    <Grid>
+                        <Image x:Name="CameraPreview"
+                               Stretch="Uniform"
+                               RenderTransformOrigin="0.5,0.5">
+                            <Image.RenderTransform>
+                                <ScaleTransform x:Name="PreviewScaleTransform" ScaleX="1" ScaleY="1" />
+                            </Image.RenderTransform>
+                        </Image>
+
+                        <StackPanel x:Name="FallbackOverlay"
+                                    VerticalAlignment="Center"
+                                    HorizontalAlignment="Center"
+                                    Margin="24">
+                            <TextBlock Text="&#xE722;"
+                                       FontFamily="Segoe MDL2 Assets"
+                                       FontSize="38"
+                                       Foreground="#FF475569"
+                                       HorizontalAlignment="Center" />
+                            <TextBlock x:Name="StatusMessageText"
+                                       Text="Menghubungkan ke kamera..."
+                                       Margin="0,10,0,0"
+                                       FontFamily="Segoe UI"
+                                       FontSize="14"
+                                       Foreground="#FFCBD5E1"
+                                       TextAlignment="Center"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- Note row -->
+                <Grid Grid.Row="3" Margin="0,12,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Catatan QC:"
+                               VerticalAlignment="Center"
+                               FontFamily="Segoe UI"
+                               FontSize="13"
+                               Foreground="#FF94A3B8"
+                               Margin="0,0,10,0" />
+                    <TextBox x:Name="NotesBox"
+                             Grid.Column="1"
+                             Height="34"
+                             Padding="10,6"
+                             Background="#FF0F172A"
+                             Foreground="#FFF8FAFC"
+                             CaretBrush="#FF60A5FA"
+                             BorderBrush="#FF334155"
+                             BorderThickness="1"
+                             FontFamily="Segoe UI"
+                             FontSize="13" />
+                </Grid>
+
+                <!-- Actions -->
+                <Grid Grid.Row="4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="LiveStatusText"
+                               VerticalAlignment="Center"
+                               FontFamily="Segoe UI"
+                               FontSize="12.5"
+                               Foreground="#FF94A3B8"
+                               Text="Pastikan gambar jernih dan tidak berkedip/buram." />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                        <Button Content="Bermasalah (FAIL)"
+                                Height="38"
+                                Padding="16,0"
+                                Margin="0,0,8,0"
+                                Background="#FF7F1D1D"
+                                BorderBrush="#FFEF4444"
+                                Foreground="#FFFECACA"
+                                Style="{StaticResource RoundedActionButtonStyle}"
+                                Click="Fail_OnClick" />
+                        <Button Content="Kamera Normal (PASS)"
+                                Height="38"
+                                Padding="18,0"
+                                Margin="0,0,8,0"
+                                Background="#FF14532D"
+                                BorderBrush="#FF22C55E"
+                                Foreground="#FFDCFCE7"
+                                Style="{StaticResource RoundedActionButtonStyle}"
+                                Click="Pass_OnClick" />
+                        <Button Content="Tutup"
+                                Height="38"
+                                Padding="14,0"
+                                Style="{StaticResource RoundedActionButtonStyle}"
+                                Click="Close_OnClick" />
+                    </StackPanel>
+                </Grid>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

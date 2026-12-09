@@ -10,7 +10,7 @@ public interface IQualityControlRunner
 
     void RunKeyboardTest();
 
-    void RunCameraTest();
+    CameraTestResult RunCameraTest();
 
     void RunAudioTest();
 
@@ -26,6 +26,8 @@ public interface IQualityControlRunner
 
     void RunExternalTarget(string fullPath, bool runAsAdmin = false, string? displayName = null);
 }
+
+public readonly record struct CameraTestResult(bool? Passed, string Note);
 
 public readonly record struct TouchpadTestResult(
     bool HasMovement,

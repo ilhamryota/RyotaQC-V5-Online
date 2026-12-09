@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="FlashCap" Version="1.14.0" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="9.0.8" />
     <PackageReference Include="Microsoft.Xaml.Behaviors.Wpf" Version="1.1.142" />
     <PackageReference Include="QuestPDF" Version="2025.7.4" />
@@ -43,7 +44,7 @@
     <Product>RyotaQC V5</Product>
     <AssemblyTitle>RyotaQC V5</AssemblyTitle>
     <Copyright>Copyright © RyotaQC</Copyright>
-    <Version>5.1.7</Version>
+    <Version>5.1.8</Version>
     <!-- Prevent the SDK from appending the git commit hash to the
          informational version (Windows "Product version" would otherwise
          read e.g. "5.0.2+d34844f..." which is confusing). -->

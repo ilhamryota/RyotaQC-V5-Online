@@ -9,6 +9,7 @@
              Loaded="Root_OnLoaded">
     <UserControl.Resources>
         <conv:ImagePathConverter x:Key="ImagePathConverter" />
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
     </UserControl.Resources>
     <Grid Background="#050812" ClipToBounds="True">
         <!-- Background wallpaper layer -->
@@ -282,25 +283,76 @@
                                    TextWrapping="Wrap"
                                    Margin="0,2,0,18" />
 
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                             <TextBlock Text="Serial Number"
                                        Foreground="#AEB7CA"
                                        FontFamily="Segoe UI"
                                        FontSize="14"
                                        FontWeight="SemiBold"
                                        VerticalAlignment="Center" />
-                            <Border Height="1"
-                                    Background="#22FFFFFF"
-                                    VerticalAlignment="Center"
-                                    Margin="12,0,0,0" />
+                            <Border CornerRadius="6"
+                                    Background="#2210B981"
+                                    BorderBrush="#6610B981"
+                                    BorderThickness="1"
+                                    Padding="7,2"
+                                    Margin="10,0,0,0"
+                                    Visibility="{Binding HasCopiedSn, Converter={StaticResource BoolToVis}}"
+                                    VerticalAlignment="Center">
+                                <TextBlock Text="Tersalin!"
+                                           Foreground="#FF6EE7B7"
+                                           FontFamily="Segoe UI"
+                                           FontSize="11"
+                                           FontWeight="SemiBold" />
+                            </Border>
                         </StackPanel>
-                        <TextBlock Text="{Binding SerialNumber}"
-                                   Foreground="#F6F8FF"
-                                   FontFamily="Segoe UI"
-                                   FontSize="22"
-                                   FontWeight="Bold"
-                                   TextWrapping="Wrap"
-                                   Margin="0,2,0,16" />
+                        <Grid Margin="0,2,0,16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{Binding SerialNumber}"
+                                       Foreground="#F6F8FF"
+                                       FontFamily="Segoe UI"
+                                       FontSize="20"
+                                       FontWeight="Bold"
+                                       TextWrapping="Wrap"
+                                       VerticalAlignment="Center" />
+                            <Button Grid.Column="1"
+                                    Command="{Binding CopySerialNumberCommand}"
+                                    ToolTip="{Binding CopySnToolTip}"
+                                    Cursor="Hand"
+                                    Width="34"
+                                    Height="34"
+                                    Margin="10,0,0,0"
+                                    VerticalAlignment="Center"
+                                    FocusVisualStyle="{x:Null}">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border x:Name="CopyHost"
+                                                Background="#261E293B"
+                                                BorderBrush="#444CA7FF"
+                                                BorderThickness="1"
+                                                CornerRadius="9">
+                                            <TextBlock Text="{Binding CopySnIconGlyph}"
+                                                       FontFamily="Segoe MDL2 Assets"
+                                                       FontSize="14"
+                                                       Foreground="#FF9CC3FF"
+                                                       HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center" />
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="CopyHost" Property="Background" Value="#442563EB" />
+                                                <Setter TargetName="CopyHost" Property="BorderBrush" Value="#AA60A5FA" />
+                                            </Trigger>
+                                            <Trigger Property="IsPressed" Value="True">
+                                                <Setter TargetName="CopyHost" Property="Background" Value="#662563EB" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Button.Template>
+                            </Button>
+                        </Grid>
 
                         <Button Command="{Binding OpenInstagramCommand}"
                                 Style="{StaticResource HomeLinkButtonStyle}">

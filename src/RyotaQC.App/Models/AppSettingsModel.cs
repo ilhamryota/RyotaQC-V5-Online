@@ -14,6 +14,8 @@ public sealed class AppSettingsModel
 
     public bool LaunchOnStartup { get; set; } = true;
 
+    public bool MuteUiSfx { get; set; } = false;
+
     public bool LightweightMode { get; init; } = true;
 
     public int SplashDelayMs { get; init; } = 300;

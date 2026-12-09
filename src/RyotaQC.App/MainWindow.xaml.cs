@@ -42,6 +42,10 @@ public partial class MainWindow : Window
         _feedbackService = feedbackService;
         _homeViewModel = homeViewModel;
         _navigationService.NavigationRequested += NavigateTo;
+        if (_serviceProvider.GetService<IAudioFeedbackService>() is { } audioService)
+        {
+            audioService.MuteChanged += muted => Dispatcher.Invoke(() => UpdateMuteButtonState(muted));
+        }
         AddHandler(Keyboard.GotKeyboardFocusEvent, new KeyboardFocusChangedEventHandler(OnAnyGotKeyboardFocus), true);
         AddHandler(Keyboard.LostKeyboardFocusEvent, new KeyboardFocusChangedEventHandler(OnAnyLostKeyboardFocus), true);
         SizeChanged += (_, _) => UpdateSelectionBadge(Keyboard.FocusedElement as DependencyObject);
@@ -116,6 +120,7 @@ public partial class MainWindow : Window
 
             HomeScreenControl.Visibility = isHome ? Visibility.Visible : Visibility.Collapsed;
             ContentFrame.Visibility = isHome ? Visibility.Collapsed : Visibility.Visible;
+            TopWindowControls.Visibility = isHome ? Visibility.Collapsed : Visibility.Visible;
 
             if (isHome)
             {
@@ -250,7 +255,7 @@ public partial class MainWindow : Window
     {
         if (MuteMovementAudioButton is null) return;
         MuteMovementAudioButton.Content = muted ? "\uE74F" : "\uE767";
-        MuteMovementAudioButton.ToolTip = muted ? "Unmute SFX Navigasi Panah" : "Mute SFX Navigasi Panah";
+        MuteMovementAudioButton.ToolTip = muted ? "Unmute SFX Navigasi & Menu" : "Mute SFX Navigasi & Menu";
     }
 
     private void Minimize_OnClick(object sender, RoutedEventArgs e)

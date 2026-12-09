@@ -40,6 +40,8 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
     private readonly string _qcRoot;
     private readonly string _hdsStatusPath;
     private readonly string _driverInstallStampPath;
+    private readonly DateTime _sessionStartedUtc = DateTime.UtcNow;
+    private bool _specsDirtyByUser;
     private readonly DispatcherTimer _clockTimer;
     private readonly Dictionary<QcChecklistKind, string> _defaultInfoTexts = new();
     private bool _isAutoUpdatingChecks;
@@ -155,8 +157,38 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
     [ObservableProperty]
     private bool isLookingUpPo;
 
+    // ===== Hardware Specs Preview & Editable before Sync to ERP =====
     [ObservableProperty]
-    private bool isRegisteringTester;
+    private bool isSpecsExpanded;
+
+    [ObservableProperty]
+    private string specSerialNumber = string.Empty;
+
+    [ObservableProperty]
+    private string specProcessor = string.Empty;
+
+    [ObservableProperty]
+    private string specRam = string.Empty;
+
+    [ObservableProperty]
+    private string specStorageSsd = string.Empty;
+
+    [ObservableProperty]
+    private string specStorageHdd = string.Empty;
+
+    [ObservableProperty]
+    private string specVga = string.Empty;
+
+    [ObservableProperty]
+    private string specDisplay = string.Empty;
+
+    partial void OnSpecSerialNumberChanged(string value) { if (!_isHydratingState) _specsDirtyByUser = true; }
+    partial void OnSpecProcessorChanged(string value) { if (!_isHydratingState) _specsDirtyByUser = true; }
+    partial void OnSpecRamChanged(string value) { if (!_isHydratingState) _specsDirtyByUser = true; }
+    partial void OnSpecStorageSsdChanged(string value) { if (!_isHydratingState) _specsDirtyByUser = true; }
+    partial void OnSpecStorageHddChanged(string value) { if (!_isHydratingState) _specsDirtyByUser = true; }
+    partial void OnSpecVgaChanged(string value) { if (!_isHydratingState) _specsDirtyByUser = true; }
+    partial void OnSpecDisplayChanged(string value) { if (!_isHydratingState) _specsDirtyByUser = true; }
 
     public ObservableCollection<PoUnitItem> PoUnits { get; } = new();
 
@@ -172,11 +204,11 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
 
     public IAsyncRelayCommand SyncToErpCommand { get; }
 
+    public IAsyncRelayCommand RefreshSpecsCommand { get; }
+
     public IAsyncRelayCommand LookupUnitInfoCommand { get; }
 
     public IAsyncRelayCommand LookupPoUnitsCommand { get; }
-
-    public IAsyncRelayCommand RegisterTesterCommand { get; }
 
     public IAsyncRelayCommand RefreshTestersCommand { get; }
 
@@ -289,9 +321,18 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
 
     private async Task AutoFillLaptopModelAsync()
     {
+        await LoadHardwareSpecsPreviewAsync(forceOverwrite: false);
+    }
+
+    private async Task LoadHardwareSpecsPreviewAsync(bool forceOverwrite)
+    {
         try
         {
             var info = await _systemInfoService.GetSystemInfoAsync();
+            if (!string.IsNullOrWhiteSpace(info.SystemManufacturer))
+            {
+                _cachedSystemManufacturer = info.SystemManufacturer;
+            }
             var model = (info.SystemModel ?? string.Empty).Trim();
 
             if (string.IsNullOrWhiteSpace(model) ||
@@ -303,9 +344,8 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
             if (!string.IsNullOrWhiteSpace(model) &&
                 !model.Equals("N/A", StringComparison.OrdinalIgnoreCase))
             {
-                // Do not overwrite a value the technician typed manually. Only
-                // fill an empty box or replace our own previous auto-fill.
-                if (string.IsNullOrWhiteSpace(LaptopModel) ||
+                if (forceOverwrite ||
+                    string.IsNullOrWhiteSpace(LaptopModel) ||
                     string.Equals(LaptopModel, _lastAutoFilledModel, StringComparison.OrdinalIgnoreCase))
                 {
                     LaptopModel = model;
@@ -314,10 +354,65 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
 
                 EnsureNotesTemplate();
             }
+
+            PopulateSpecsFromSystemInfo(info, forceOverwrite);
         }
         catch (Exception ex)
         {
-            _logger.Error("Gagal membaca model laptop dari System Information.", ex);
+            _logger.Error("Gagal membaca model laptop / spek dari System Information.", ex);
+        }
+    }
+
+    private void PopulateSpecsFromSystemInfo(SystemInfoModel sysInfo, bool forceOverwrite)
+    {
+        if (!forceOverwrite && _specsDirtyByUser)
+        {
+            return;
+        }
+
+        var prevHydrate = _isHydratingState;
+        _isHydratingState = true;
+        try
+        {
+            var cleanBiosSn = SystemInfoService.IsPlaceholderSerial(sysInfo.BiosSerialNumber)
+                ? (SelectedUnit?.SerialNumber is { } unitSn && !SystemInfoService.IsPlaceholderSerial(unitSn) ? unitSn.Trim() : string.Empty)
+                : sysInfo.BiosSerialNumber.Trim();
+
+            var (hdd, ssd) = !string.IsNullOrWhiteSpace(sysInfo.StorageDetail)
+                ? SplitStorageHddSsd(sysInfo.StorageDetail)
+                : (string.Empty, string.Empty);
+
+            var ramVal = string.IsNullOrWhiteSpace(sysInfo.RamInstalled) || sysInfo.RamInstalled == "N/A"
+                ? (sysInfo.RamTotal == "N/A" ? string.Empty : sysInfo.RamTotal)
+                : sysInfo.RamInstalled;
+
+            var dispVal = string.IsNullOrWhiteSpace(sysInfo.DisplayDetail) || sysInfo.DisplayDetail == "N/A"
+                ? (sysInfo.LcdInfo == "N/A" ? string.Empty : sysInfo.LcdInfo)
+                : sysInfo.DisplayDetail;
+
+            var vgaVal = string.IsNullOrWhiteSpace(sysInfo.VgaInfo) || sysInfo.VgaInfo == "N/A"
+                ? string.Empty
+                : sysInfo.VgaInfo.Replace(Environment.NewLine, " + ");
+
+            if (forceOverwrite || string.IsNullOrWhiteSpace(SpecSerialNumber)) SpecSerialNumber = cleanBiosSn;
+            if (forceOverwrite || string.IsNullOrWhiteSpace(SpecProcessor)) SpecProcessor = sysInfo.CpuName == "N/A" ? string.Empty : sysInfo.CpuName;
+            if (forceOverwrite || string.IsNullOrWhiteSpace(SpecRam)) SpecRam = ramVal;
+            if (forceOverwrite || (string.IsNullOrWhiteSpace(SpecStorageSsd) && string.IsNullOrWhiteSpace(SpecStorageHdd)))
+            {
+                SpecStorageSsd = ssd;
+                SpecStorageHdd = hdd;
+            }
+            if (forceOverwrite || string.IsNullOrWhiteSpace(SpecVga)) SpecVga = vgaVal;
+            if (forceOverwrite || string.IsNullOrWhiteSpace(SpecDisplay)) SpecDisplay = dispVal;
+
+            if (forceOverwrite)
+            {
+                _specsDirtyByUser = false;
+            }
+        }
+        finally
+        {
+            _isHydratingState = prevHydrate;
         }
     }
 
@@ -434,7 +529,11 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
         _workspaceRoot = WorkspacePathService.FindWorkspaceRoot();
         _qcRoot = Path.Combine(_workspaceRoot, "tools", "qc");
         _hdsStatusPath = Path.Combine(_qcRoot, "Hard Disk Sentinel", "HDSentinel.sta");
-        _driverInstallStampPath = Path.Combine(_workspaceRoot, "logs", "driver-pack-install.txt");
+        var writableLogsDir = FileAppLogger.ResolveLogFolder();
+        var workspaceStamp = Path.Combine(_workspaceRoot, "logs", "driver-pack-install.txt");
+        _driverInstallStampPath = File.Exists(workspaceStamp)
+            ? workspaceStamp
+            : Path.Combine(writableLogsDir, "driver-pack-install.txt");
         _clockTimer = new DispatcherTimer
         {
             Interval = TimeSpan.FromSeconds(1)
@@ -459,9 +558,9 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
         ShowOverallQcResultsCommand = new AsyncRelayCommand(ShowOverallQcResultsAsync);
         SaveNotepadCommand = new AsyncRelayCommand(SaveNotepadAsync, () => !IsSavingPdf);
         SyncToErpCommand = new AsyncRelayCommand(SyncToErpAsync, () => !IsSyncingErp && IsConnected);
+        RefreshSpecsCommand = new AsyncRelayCommand(() => LoadHardwareSpecsPreviewAsync(forceOverwrite: true));
         LookupUnitInfoCommand = new AsyncRelayCommand(LookupUnitInfoAsync);
         LookupPoUnitsCommand = new AsyncRelayCommand(LookupPoUnitsAsync, () => !IsLookingUpPo);
-        RegisterTesterCommand = new AsyncRelayCommand(RegisterTesterAsync, () => !IsRegisteringTester);
         RefreshTestersCommand = new AsyncRelayCommand(RefreshTestersAsync);
         ConnectCommand = new AsyncRelayCommand(ConnectAsync, () => SelectedUnit is not null && !IsConnected);
 
@@ -633,13 +732,29 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
         _driverInstallDate = TryReadDriverInstallDate();
         _cachedSystemModel = TryReadWmiValue("SELECT Model FROM Win32_ComputerSystem", "Model");
         _cachedSystemManufacturer = TryReadWmiValue("SELECT Manufacturer FROM Win32_ComputerSystem", "Manufacturer");
-        _storageHealthPercent = TryReadStorageHealthPercent();
+        _storageHealthPercent = TryReadStorageHealthPercent() ?? _storageHealthPercent;
         _touchpadOk = DetectTouchpadAvailable();
         _wifiOk = DetectWifiConnected();
         _backlightOk = DetectBacklightActive();
         _micOk = DetectMicrophoneAvailable();
         _lastPortResult = null;
-        BenchmarkActionStatus = "Idle";
+
+        if (BenchmarkChecklistItem is { HasResult: true } bmItem)
+        {
+            BenchmarkActionStatus = bmItem.ResultStatus switch
+            {
+                "PASS" => "OK",
+                "SKIP" => "- Optional",
+                "FAIL" => "Fail",
+                _ => "Idle"
+            };
+        }
+        else
+        {
+            BenchmarkActionStatus = "Idle";
+        }
+
+        _ = LoadHardwareSpecsPreviewAsync(forceOverwrite: false);
 
         _isAutoUpdatingChecks = true;
         try
@@ -719,12 +834,13 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
                     await Task.Delay(900);
 
                     // Capture Battery Health 1 (mandatory) + Battery Health 2 (optional).
-                    var detectedHealth = await TryReadBatteryHealthPercentAsync();
+                    var (detectedBh1, detectedBh2) = await TryReadBatteryHealthPercentAsync();
                     var (bh1, bh2) = await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
                         Views.Windows.QcDualBatteryPopupWindow.Show(
                             "Battery Health",
                             "Masukkan nilai Battery Health dari battery report:",
-                            detectedHealth));
+                            detectedBh1,
+                            detectedBh2));
 
                     if (bh1 > 0)
                     {
@@ -765,20 +881,45 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
                         {
                             _batteryLifetimeMinutes = totalMin;
                             item.ResultLabel = timeText;
-                            item.ResultStatus = totalMin >= 60 ? "PASS" : "FAIL";
-                            item.ResultColor = totalMin >= 60 ? "#FF1E7A4B" : "#FFB91C1C";
-                            item.HasResult = true;
-                            item.InfoText = $"Battery Report: {timeText}";
                             if (batResult == Views.Windows.QcResultPopupWindow.QcResult.Fail)
                             {
+                                item.ResultStatus = "FAIL";
+                                item.ResultColor = "#FFB91C1C";
                                 var note = Views.Windows.QcNotePopupWindow.Show(
                                     "Catatan: Mengapa Battery Report gagal (X)?");
                                 item.ResultNote = note;
                             }
+                            else if (batResult == Views.Windows.QcResultPopupWindow.QcResult.Skip)
+                            {
+                                item.ResultStatus = "SKIP";
+                                item.ResultColor = "#FFE0A800";
+                            }
+                            else if (totalMin < 60)
+                            {
+                                item.ResultStatus = "FAIL";
+                                item.ResultColor = "#FFB91C1C";
+                                if (string.IsNullOrWhiteSpace(item.ResultNote))
+                                {
+                                    item.ResultNote = $"Durasi estimasi baterai {timeText} (< 60 menit).";
+                                }
+                            }
+                            else
+                            {
+                                item.ResultStatus = "PASS";
+                                item.ResultColor = "#FF1E7A4B";
+                            }
+
+                            item.HasResult = true;
+                            item.InfoText = $"Battery Report: {timeText}";
                         }
                         else
                         {
                             item.SetResult(batResult);
+                            if (batResult == Views.Windows.QcResultPopupWindow.QcResult.Fail)
+                            {
+                                item.ResultNote = Views.Windows.QcNotePopupWindow.Show(
+                                    "Catatan: Mengapa Battery Report gagal (X)?");
+                            }
                         }
                     }
                     break;
@@ -807,10 +948,23 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
                     break;
 
                 case QcChecklistKind.Camera:
-                    _runner.RunCameraTest();
-                    item.InfoText = "Camera dibuka.";
-                    await ShowResultPopupAsync(item, "Camera - Hasil:",
-                        "Camera sudah dibuka dan ditutup. Apakah hasil OK?");
+                    var camResult = _runner.RunCameraTest();
+                    if (camResult.Passed == true)
+                    {
+                        item.SetResult(Views.Windows.QcResultPopupWindow.QcResult.Pass, camResult.Note);
+                        item.InfoText = $"Camera: {camResult.Note}";
+                    }
+                    else if (camResult.Passed == false)
+                    {
+                        item.SetResult(Views.Windows.QcResultPopupWindow.QcResult.Fail, camResult.Note);
+                        item.InfoText = $"Camera Bermasalah: {camResult.Note}";
+                    }
+                    else
+                    {
+                        item.InfoText = "Camera preview selesai.";
+                        await ShowResultPopupAsync(item, "Camera - Hasil:",
+                            "Pratinjau webcam telah ditutup. Apakah hasil Camera OK?");
+                    }
                     break;
 
                 case QcChecklistKind.TouchscreenTest:
@@ -874,9 +1028,11 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
 
                 case QcChecklistKind.Backlight:
                     _backlightOk = DetectBacklightActive();
-                    item.InfoText = _backlightOk ? "Backlight aktif." : "Backlight tidak terdeteksi.";
+                    item.InfoText = _backlightOk
+                        ? "LCD Brightness WMI aktif (verifikasi fisik lampu keyboard Backlight)."
+                        : "Sensor backlight keyboard tidak terbaca WMI — cek lampu keyboard fisik.";
                     await ShowResultPopupAsync(item, "Backlight - Hasil:",
-                        $"Backlight: {(_backlightOk ? "aktif" : "tidak terdeteksi")}. Apakah hasil OK?");
+                        "Periksa lampu backlight keyboard secara fisik (Fn+Space). Apakah hasil OK?");
                     break;
 
                 case QcChecklistKind.Mic:
@@ -1265,9 +1421,11 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
     private static string ResolveModelLaptopForNotes(string systemModel, string manufacturer)
     {
         var lowerMfr = (manufacturer ?? string.Empty).ToLowerInvariant();
-        var isDellOrHp = lowerMfr.Contains("dell") || lowerMfr.Contains("hewlett");
+        var isReadableBrand = lowerMfr.Contains("dell") || lowerMfr.Contains("hewlett") ||
+                              lowerMfr.Contains("hp") || lowerMfr.Contains("lenovo") ||
+                              lowerMfr.Contains("asus") || lowerMfr.Contains("acer");
 
-        if (isDellOrHp)
+        if (isReadableBrand || (!string.IsNullOrWhiteSpace(systemModel) && systemModel.Contains("·", StringComparison.Ordinal)))
         {
             if (!string.IsNullOrWhiteSpace(systemModel) &&
                 !string.Equals(systemModel, "N/A", StringComparison.OrdinalIgnoreCase))
@@ -1472,15 +1630,14 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
         return string.IsNullOrWhiteSpace(sanitized) ? "Shortcut" : sanitized;
     }
 
-    private async Task<int?> TryReadBatteryHealthPercentAsync()
+    private async Task<(int? health1, int? health2)> TryReadBatteryHealthPercentAsync()
     {
+        string? reportPath = null;
         try
         {
             _batteryHealthNote = string.Empty;
-            var logsPath = Path.Combine(_workspaceRoot, "logs");
-            Directory.CreateDirectory(logsPath);
-
-            var reportPath = Path.Combine(logsPath, $"battery-health-{DateTime.Now:yyyyMMdd_HHmmss}.html");
+            var tempFolder = WorkspacePathService.GetWritableTempFolder();
+            reportPath = Path.Combine(tempFolder, $"battery-health-{Guid.NewGuid():N}.html");
 
             var generated = await TryGenerateBatteryReportAsync(reportPath, elevated: false);
 
@@ -1496,24 +1653,46 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
                     _batteryHealthNote = "Battery Health: report tidak berhasil dibuat.";
                 }
 
-                return null;
+                return (null, null);
             }
 
             var html = await File.ReadAllTextAsync(reportPath);
-            var design = ExtractCapacity(html, "DESIGN CAPACITY");
-            var full = ExtractCapacity(html, "FULL CHARGE CAPACITY");
-            if (design is not > 0 || full is not > 0)
+            var designs = ExtractCapacities(html, "DESIGN CAPACITY");
+            var fulls = ExtractCapacities(html, "FULL CHARGE CAPACITY");
+            if (designs.Count == 0 || fulls.Count == 0 || designs[0] <= 0 || fulls[0] <= 0)
             {
-                return null;
+                return (null, null);
             }
 
-            var percent = (int)Math.Round((double)full.Value / design.Value * 100.0d);
-            return Math.Clamp(percent, 0, 100);
+            var pct1 = Math.Clamp((int)Math.Round((double)fulls[0] / designs[0] * 100.0d), 0, 100);
+            int? pct2 = null;
+            if (designs.Count >= 2 && fulls.Count >= 2 && designs[1] > 0 && fulls[1] > 0)
+            {
+                pct2 = Math.Clamp((int)Math.Round((double)fulls[1] / designs[1] * 100.0d), 0, 100);
+            }
+
+            return (pct1, pct2);
         }
         catch (Exception ex)
         {
             _logger.Error("Read battery health failed.", ex);
-            return null;
+            return (null, null);
+        }
+        finally
+        {
+            if (!string.IsNullOrWhiteSpace(reportPath))
+            {
+                try
+                {
+                    if (File.Exists(reportPath))
+                    {
+                        File.Delete(reportPath);
+                    }
+                }
+                catch
+                {
+                }
+            }
         }
     }
 
@@ -1562,7 +1741,7 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
             }
 
             await elevatedProcess.WaitForExitAsync();
-            return true;
+            return elevatedProcess.ExitCode == 0;
         }
         catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
         {
@@ -1577,26 +1756,39 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
         return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
     }
 
-    private static long? ExtractCapacity(string html, string label)
+    private static List<long> ExtractCapacities(string html, string label)
     {
+        var list = new List<long>();
         var pattern = $@"{Regex.Escape(label)}.*?<td>\s*([0-9\.,\s]+)\s*mWh";
-        var match = Regex.Match(html, pattern, RegexOptions.IgnoreCase | RegexOptions.Singleline);
-        if (!match.Success)
+        foreach (Match match in Regex.Matches(html, pattern, RegexOptions.IgnoreCase | RegexOptions.Singleline))
         {
-            return null;
+            if (!match.Success) continue;
+            var digits = new string(match.Groups[1].Value.Where(char.IsDigit).ToArray());
+            if (long.TryParse(digits, out var value))
+            {
+                list.Add(value);
+            }
         }
 
-        var digits = new string(match.Groups[1].Value.Where(char.IsDigit).ToArray());
-        return long.TryParse(digits, out var value) ? value : null;
+        return list;
     }
 
-    private int? TryReadStorageHealthPercent()
+    private int? TryReadStorageHealthPercent(bool allowExistingBeforeSession = false)
     {
         try
         {
             var statusPath = ResolveSentinelStatusPath();
             if (string.IsNullOrWhiteSpace(statusPath) || !File.Exists(statusPath))
             {
+                return null;
+            }
+
+            // On Portable flashdisks, HDSentinel.sta may contain stale readings from a previously
+            // tested laptop until Hard Disk Sentinel actually updates it during this QC session.
+            var lastWriteUtc = new FileInfo(statusPath).LastWriteTimeUtc;
+            if (!allowExistingBeforeSession && lastWriteUtc < _sessionStartedUtc)
+            {
+                _logger.Info($"Ignoring stale HDSentinel.sta from {lastWriteUtc:u} (before session {_sessionStartedUtc:u}).");
                 return null;
             }
 
@@ -1700,7 +1892,15 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
                 if (!string.IsNullOrWhiteSpace(name) &&
                     !name.Contains("Root Hub", StringComparison.OrdinalIgnoreCase) &&
                     !name.Contains("Controller", StringComparison.OrdinalIgnoreCase) &&
-                    !name.Contains("Composite Device", StringComparison.OrdinalIgnoreCase))
+                    !name.Contains("Composite Device", StringComparison.OrdinalIgnoreCase) &&
+                    !name.Contains("Bluetooth", StringComparison.OrdinalIgnoreCase) &&
+                    !name.Contains("Webcam", StringComparison.OrdinalIgnoreCase) &&
+                    !name.Contains("Camera", StringComparison.OrdinalIgnoreCase) &&
+                    !name.Contains("Fingerprint", StringComparison.OrdinalIgnoreCase) &&
+                    !name.Contains("Biometric", StringComparison.OrdinalIgnoreCase) &&
+                    !name.Contains("Smartcard", StringComparison.OrdinalIgnoreCase) &&
+                    !name.Contains("Audio", StringComparison.OrdinalIgnoreCase) &&
+                    !name.Contains("Generic USB Hub", StringComparison.OrdinalIgnoreCase))
                 {
                     return true;
                 }
@@ -1815,7 +2015,7 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
             // ignore
         }
 
-        return true;
+        return false;
     }
 
     private static bool DetectMicrophoneAvailable()
@@ -2615,8 +2815,8 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
 
         var mandatory = new[]
         {
-            "lcdTest", "wifiTest", "keyboard", "camera",
-            "microphone", "audioSpeaker", "port", "touchpad", "stressTest"
+            "lcdTest", "storageTest", "batteryHealth", "batteryTest", "wifiTest", "keyboard",
+            "camera", "microphone", "audioSpeaker", "port", "touchpad", "stressTest"
         };
 
         foreach (var key in mandatory)
@@ -2865,12 +3065,16 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
             return;
         }
 
-        // QC-FLEXIBLE-SAVE (20261110): Pengguna dapat menyimpan hasil QC ke ERP meskipun
-        // checklist belum lengkap (un-tested parameter dikirim sebagai "-"), terutama jika
-        // unit terindikasi RETUR atau SERVICE di tengah pengetesan. Status di ERP akan
-        // mengikuti pilihan teknisi (RETUR, SERVICE, RUNNING_TEST, atau LULUS).
         var missing = CollectMissingMandatory();
         var selectedQcStatus = string.IsNullOrWhiteSpace(QcStatus) ? "LULUS" : QcStatus.Trim().ToUpperInvariant();
+
+        if (selectedQcStatus == "LULUS" && missing.Count > 0)
+        {
+            _feedback.ShowWarning(
+                $"Parameter wajib berikut belum lengkap untuk status LULUS:\n\n• {string.Join("\n• ", missing)}\n\n" +
+                "Lengkapi seluruh parameter wajib terlebih dahulu, atau ubah Status QC ke RUNNING_TEST / SERVICE / RETUR jika menyimpan sementara.");
+            return;
+        }
 
         if (missing.Count > 0)
         {
@@ -2883,33 +3087,57 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
         try
         {
             IsSyncingErp = true;
-            ErpSyncStatus = "Mengambil data WMI dan mengunggah ke ERP Hub...";
+            ErpSyncStatus = "Mempersiapkan spesifikasi hardware & mengunggah ke ERP Hub...";
             ErpSyncStatusColorBrush = System.Windows.Media.Brushes.Cyan;
 
-            // 1. Ambil spesifikasi WMI hardware
+            // 1. Pastikan preview spek sudah terisi dari WMI jika ada kolom yang masih kosong
             var sysInfo = await _systemInfoService.GetSystemInfoAsync();
+            PopulateSpecsFromSystemInfo(sysInfo, forceOverwrite: false);
 
-            // 2. Bangun ErpSpecs (support dual storage HDD+SSD dan dual VGA)
-            var specs = new ErpSpecs
+            var editedSn = (SpecSerialNumber ?? string.Empty).Trim();
+            if (selectedQcStatus == "LULUS" && SystemInfoService.IsPlaceholderSerial(editedSn))
             {
-                Processor = sysInfo.CpuName,
-                Ram = string.IsNullOrWhiteSpace(sysInfo.RamInstalled) ? sysInfo.RamTotal : sysInfo.RamInstalled,
-                Storage = string.IsNullOrWhiteSpace(sysInfo.StorageDetail) ? sysInfo.StorageSummary : sysInfo.StorageDetail,
-                Display = string.IsNullOrWhiteSpace(sysInfo.DisplayDetail) ? sysInfo.LcdInfo : sysInfo.DisplayDetail
-            };
-
-            // Coba split storage HDD vs SSD jika ada info dual
-            if (!string.IsNullOrWhiteSpace(sysInfo.StorageDetail))
-            {
-                var (hdd, ssd) = SplitStorageHddSsd(sysInfo.StorageDetail);
-                specs.StorageHdd = hdd;
-                specs.StorageSsd = ssd;
+                _feedback.ShowWarning(
+                    "Serial Number unit masih kosong atau terbaca sebagai placeholder BIOS (Default string / To be filled by O.E.M. / - / N/A).\n\n" +
+                    "Silakan isi Serial Number fisik yang valid di panel 'Pratinjau & Edit Spek ERP' sebelum kirim LULUS.");
+                ErpSyncStatus = "Serial Number belum valid untuk status LULUS.";
+                ErpSyncStatusColorBrush = System.Windows.Media.Brushes.OrangeRed;
+                return;
             }
 
-            // VGA: cek apakah dual (integrated + dedicated)
-            if (!string.IsNullOrWhiteSpace(sysInfo.VgaInfo))
+            if (!string.IsNullOrWhiteSpace(editedSn) && SystemInfoService.IsPlaceholderSerial(editedSn))
             {
-                var (integrated, dedicated) = SplitVgaIntegratedDedicated(sysInfo.VgaInfo);
+                editedSn = string.Empty;
+            }
+
+            // 2. Bangun ErpSpecs dari panel Pratinjau & Edit Spek (teknisi dapat mengoreksi WMI)
+            var specStorageSummary = string.Join(" + ", new[] { SpecStorageSsd?.Trim(), SpecStorageHdd?.Trim() }.Where(s => !string.IsNullOrWhiteSpace(s)));
+            var specs = new ErpSpecs
+            {
+                Processor = (SpecProcessor ?? string.Empty).Trim(),
+                Ram = (SpecRam ?? string.Empty).Trim(),
+                StorageSsd = (SpecStorageSsd ?? string.Empty).Trim(),
+                StorageHdd = (SpecStorageHdd ?? string.Empty).Trim(),
+                Storage = specStorageSummary,
+                Display = (SpecDisplay ?? string.Empty).Trim()
+            };
+
+            // Fallback normalize jika teknisi menulis string campuran di satu kolom SSD/HDD
+            if (!string.IsNullOrWhiteSpace(specs.StorageSsd) && string.IsNullOrWhiteSpace(specs.StorageHdd))
+            {
+                var (parsedHdd, parsedSsd) = SplitStorageHddSsd(specs.StorageSsd);
+                if (!string.IsNullOrWhiteSpace(parsedHdd) || !string.IsNullOrWhiteSpace(parsedSsd))
+                {
+                    specs.StorageHdd = parsedHdd;
+                    specs.StorageSsd = parsedSsd;
+                }
+            }
+
+            // VGA: cek apakah dual (integrated + dedicated) dari field editable SpecVga
+            var editedVga = (SpecVga ?? string.Empty).Trim();
+            if (!string.IsNullOrWhiteSpace(editedVga))
+            {
+                var (integrated, dedicated) = SplitVgaIntegratedDedicated(editedVga);
                 if (!string.IsNullOrEmpty(integrated) && !string.IsNullOrEmpty(dedicated))
                 {
                     specs.VgaIntegrated = integrated;
@@ -2917,7 +3145,7 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
                 }
                 else
                 {
-                    specs.Vga = sysInfo.VgaInfo;
+                    specs.Vga = editedVga;
                 }
             }
 
@@ -2965,9 +3193,7 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
             var payload = new ErpQcPayload
             {
                 PraQcCode = resolvedCode,
-                SerialNumber = !string.IsNullOrWhiteSpace(sysInfo.BiosSerialNumber)
-                    ? sysInfo.BiosSerialNumber
-                    : (SelectedUnit?.SerialNumber ?? string.Empty),
+                SerialNumber = editedSn,
                 Brand = _cachedSystemManufacturer,
                 // Tipe Laptop comes from the editable "Tipe/Model" box (auto-filled
                 // from System Information after ERP connect).
@@ -3037,7 +3263,7 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(storageDetail)) return (string.Empty, string.Empty);
 
         var parts = storageDetail.Split(
-            new[] { '/', '\n', '\r' },
+            new[] { '/', '\n', '\r', ';' },
             StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         string hdd = string.Empty, ssd = string.Empty;
 
@@ -3046,29 +3272,30 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
             if (string.IsNullOrWhiteSpace(p)) continue;
 
             var lower = p.ToLowerInvariant();
+            if (lower.Contains("usbstor") || lower.Contains("removable") ||
+                lower.Contains("usb ") || lower.StartsWith("usb", StringComparison.Ordinal))
+            {
+                // Always exclude removable USB flashdisks / SD cards from laptop storage columns.
+                continue;
+            }
 
-            // Solid-state signals MUST win over "hard disk" / SATA: NVMe drives
-            // are reported as "Fixed hard disk media" by WMI, which used to push
-            // them into the HDD column.
             var isSsdFamily =
-                lower.Contains("nvme") || lower.Contains("ssd") || lower.Contains("solid state");
+                lower.Contains("nvme") || lower.Contains("ssd") || lower.Contains("solid state") ||
+                lower.Contains("emmc") ||
+                ((lower.Contains("m.2") || lower.Contains("ngff")) &&
+                 !lower.Contains("hdd") && !lower.Contains("rpm"));
 
             var isHddFamily =
-                lower.Contains("hdd") || lower.Contains("hard disk") || lower.Contains("harddisk")
-                || lower.Contains("7200rpm") || lower.Contains("5400rpm");
+                lower.Contains("hdd") || lower.Contains("hard disk") || lower.Contains("harddisk") ||
+                lower.Contains("7200rpm") || lower.Contains("5400rpm");
 
             if (isSsdFamily)
             {
                 ssd = string.IsNullOrEmpty(ssd) ? p : $"{ssd}; {p}";
             }
-            else if (isHddFamily || lower.Contains("sata"))
+            else if (isHddFamily)
             {
                 hdd = string.IsNullOrEmpty(hdd) ? p : $"{hdd}; {p}";
-            }
-            else
-            {
-                // Unknown disk without any interface hint: default to SSD.
-                ssd = string.IsNullOrEmpty(ssd) ? p : $"{ssd}; {p}";
             }
         }
 
@@ -3158,7 +3385,7 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
         }
     }
 
-    // ===== NEW: Refresh Testers =====
+    // ===== Refresh Testers =====
     private async Task RefreshTestersAsync()
     {
         try
@@ -3173,45 +3400,6 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
         catch (Exception ex)
         {
             _logger.Error("Error refreshing testers", ex);
-        }
-    }
-
-    // ===== NEW: Register Tester =====
-    private async Task RegisterTesterAsync()
-    {
-        if (string.IsNullOrWhiteSpace(TesterName))
-        {
-            _feedback.ShowWarning("Isi nama tester terlebih dahulu.");
-            return;
-        }
-
-        try
-        {
-            IsRegisteringTester = true;
-            var result = await _erpSyncService.RegisterTesterAsync(TesterName.Trim());
-            if (result != null && result.Success)
-            {
-                _audio.PlayAction();
-                _feedback.ShowInfo($"Tester '{TesterName.Trim()}' berhasil terdaftar!");
-                await RefreshTestersAsync();
-                // Auto-select newly created tester (or existing matching)
-                var match = Testers.FirstOrDefault(t => t.Name.Equals(TesterName.Trim(), StringComparison.OrdinalIgnoreCase));
-                if (match != null) SelectedTester = match;
-                TesterName = string.Empty;
-            }
-            else
-            {
-                _feedback.ShowError($"Gagal register tester: {result?.Message}");
-            }
-        }
-        catch (Exception ex)
-        {
-            _logger.Error("Error registering tester", ex);
-            _feedback.ShowError(ex.Message);
-        }
-        finally
-        {
-            IsRegisteringTester = false;
         }
     }
 
@@ -3363,8 +3551,17 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
         _micOk = false;
         _qcStartDate = null;
         _lastAutoFilledModel = string.Empty;
+        _specsDirtyByUser = false;
         _hasUnsyncedLocalEdits = false;
         _lastSyncedAtUtc = null;
+
+        SpecSerialNumber = string.Empty;
+        SpecProcessor = string.Empty;
+        SpecRam = string.Empty;
+        SpecStorageSsd = string.Empty;
+        SpecStorageHdd = string.Empty;
+        SpecVga = string.Empty;
+        SpecDisplay = string.Empty;
 
         PhysicalScore = string.Empty;
         LaptopModel = string.Empty;
@@ -3622,7 +3819,7 @@ public sealed partial class QualityControlPageViewModel : ObservableObject
                     item.SetResult(Views.Windows.QcResultPopupWindow.QcResult.Fail, note);
                     item.IsChecked = true;
                 }
-                else if (upper == "SKIP" && QcErpMapper.IsOptional(kindName))
+                else if ((upper == "SKIP" || upper == "-") && QcErpMapper.IsOptional(kindName))
                 {
                     item.SetResult(Views.Windows.QcResultPopupWindow.QcResult.Skip, note);
                     item.IsChecked = true;
@@ -3878,21 +4075,16 @@ public sealed partial class QcChecklistItem : ObservableObject
     }
 
     /// <summary>
-    /// Sets a percentage-based result with color thresholds.
-    /// 0-50%: red (Fail), 60-70%: yellow (Skip), 70-100%: green (Pass).
+    /// Sets a percentage-based result with color thresholds aligned with ERP:
+    /// 0-69%: red (Fail), 70-100%: green (Pass).
     /// </summary>
     public void SetPercentageResult(int percent)
     {
         ResultLabel = $"{percent}%";
-        if (percent <= 50)
+        if (percent < 70)
         {
             ResultColor = "#FFB91C1C";
             ResultStatus = "FAIL";
-        }
-        else if (percent <= 70)
-        {
-            ResultColor = "#FFE0A800";
-            ResultStatus = "SKIP";
         }
         else
         {

@@ -29,6 +29,12 @@ public sealed class StartupRegistrationService : IStartupRegistrationService
 
     public void EnsureStartupEnabled()
     {
+        if (WorkspacePathService.IsPortable)
+        {
+            // Portable mode running from USB must never register itself in the host PC Windows Startup registry.
+            return;
+        }
+
         try
         {
             var executablePath = Environment.ProcessPath;

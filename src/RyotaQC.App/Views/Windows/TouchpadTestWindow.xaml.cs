@@ -95,23 +95,40 @@ public partial class TouchpadTestWindow : Window
         e.Handled = true;
     }
 
+    private const int MaxTrailElements = 360;
+    private static readonly SolidColorBrush TrailLineStrokeBrush = CreateFrozenBrush(Color.FromArgb(210, 0, 191, 255));
+    private static readonly SolidColorBrush TrailWhiteStrokeBrush = CreateFrozenBrush(Color.FromArgb(230, 255, 255, 255));
+
+    private static SolidColorBrush CreateFrozenBrush(Color color)
+    {
+        var b = new SolidColorBrush(color);
+        b.Freeze();
+        return b;
+    }
+
     private void TestSurface_OnPreviewMouseDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.ChangedButton == MouseButton.Right)
-        {
-            e.Handled = true;
-        }
+        // Do NOT mark Right button Handled here so TestSurface_OnMouseRightButtonDown receives right clicks reliably.
     }
 
     private void PlotTrailSegment(Point start, Point end, Color color, double thickness)
     {
+        while (TrailCanvas.Children.Count >= MaxTrailElements)
+        {
+            TrailCanvas.Children.RemoveAt(0);
+        }
+
+        var brush = color == Colors.DeepSkyBlue
+            ? TrailLineStrokeBrush
+            : CreateFrozenBrush(Color.FromArgb(210, color.R, color.G, color.B));
+
         var line = new Line
         {
             X1 = start.X,
             Y1 = start.Y,
             X2 = end.X,
             Y2 = end.Y,
-            Stroke = new SolidColorBrush(Color.FromArgb(210, color.R, color.G, color.B)),
+            Stroke = brush,
             StrokeThickness = thickness,
             StrokeStartLineCap = PenLineCap.Round,
             StrokeEndLineCap = PenLineCap.Round,
@@ -122,12 +139,17 @@ public partial class TouchpadTestWindow : Window
 
     private void PlotPoint(Point position, Color color, double size)
     {
+        if (TrailCanvas.Children.Count >= MaxTrailElements)
+        {
+            TrailCanvas.Children.RemoveAt(0);
+        }
+
         var marker = new Ellipse
         {
             Width = size,
             Height = size,
-            Fill = new SolidColorBrush(Color.FromArgb(200, color.R, color.G, color.B)),
-            Stroke = new SolidColorBrush(Color.FromArgb(230, 255, 255, 255)),
+            Fill = CreateFrozenBrush(Color.FromArgb(200, color.R, color.G, color.B)),
+            Stroke = TrailWhiteStrokeBrush,
             StrokeThickness = 1,
             IsHitTestVisible = false
         };

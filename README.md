@@ -22,15 +22,15 @@ Dibangun dengan C# + WPF + MVVM · .NET 10 · Auto-update dari GitHub Releases
 > bukan cara install, dan bisa memunculkan error *"This app can't run on your PC"*.
 
 1. Buka halaman **Releases**: https://github.com/ilhamryota/RyotaQC-V5-Online/releases/latest
-2. Unduh **`RyotaQC-V5-Setup-x64-v5.0.9.exe`** dan **`SHA256SUMS.txt`**
+2. Unduh **`RyotaQC-V5-Setup-x64-v5.1.8.exe`** (atau **`RyotaQC-V5-Portable-win-x64-v5.1.8.zip`** untuk flashdisk portable) dan **`SHA256SUMS.txt`**
 3. Verifikasi unduhan (wajib — unduhan terpotong adalah penyebab umum error "can't run"):
    ```powershell
-   Get-FileHash .\RyotaQC-V5-Setup-x64-v5.0.9.exe -Algorithm SHA256
+   Get-FileHash .\RyotaQC-V5-Setup-x64-v5.1.8.exe -Algorithm SHA256
    ```
    Cocokkan hasilnya dengan baris di `SHA256SUMS.txt`.
 4. Tutup aplikasi RyotaQC bila sedang berjalan
 5. Klik kanan installer → **Run as administrator** → tunggu sampai selesai
-6. Buka aplikasi dan pastikan nomor versi di menu utama sudah **v5.0.9**
+6. Buka aplikasi dan pastikan nomor versi di menu utama sudah **v5.1.8**
 
 > User yang masih di v5.0.2 / v5.0.3 / v5.0.4 / v5.0.5 **wajib** update manual
 > sekali (langkah di atas) — auto-update dari versi-versi itu tidak akan berhasil,
@@ -111,16 +111,16 @@ Jalankan dari PowerShell di folder utama proyek.
 
 ```powershell
 # 1. Publish aplikasi ke staging
-.\scripts\01-publish-release.ps1 -Version 5.1.7
+.\scripts\01-publish-release.ps1 -Version 5.1.8
 
 # 2. Buat folder USB dan ZIP portable
-.\scripts\03-build-portable.ps1 -Version 5.1.7 -CreateZip
+.\scripts\03-build-portable.ps1 -Version 5.1.8 -CreateZip
 ```
 
 Hasil build ada di `release\portable\`.
 
-- `RyotaQC-V5-Portable-win-x64-v5.1.7\` — salin seluruh folder ke flashdisk, lalu buka `RyotaQC.exe`.
-- `RyotaQC-V5-Portable-win-x64-v5.1.7.zip` — paket update portable untuk GitHub Releases.
+- `RyotaQC-V5-Portable-win-x64-v5.1.8\` — salin seluruh folder ke flashdisk, lalu buka `RyotaQC.exe`.
+- `RyotaQC-V5-Portable-win-x64-v5.1.8.zip` — paket update portable untuk GitHub Releases.
 
 Saat teknisi memilih **Perbarui portable**, aplikasi memverifikasi ZIP dan mengekstraknya ke folder sementara di flashdisk. Setelah aplikasi ditutup, updater mengganti folder `App` dan membuka RyotaQC kembali. [Panduan distribusi dan update portable](docs/release-packaging.md)
 
@@ -153,13 +153,14 @@ rilis v5.0.3 / v5.0.4 / v5.0.5 tidak pernah benar-benar meng-update aplikasi.
 
 ## Versi
 
-- Versi saat ini: **5.0.9**
+- Versi saat ini: **5.1.8**
 - Setiap update naik 1 angka di belakang: 5.0.2 → 5.0.3 → 5.0.4 ...
 - Versi ditampilkan di menu utama aplikasi.
 
 ## Lisensi & Credits
 
-- **Author:** IllhamRyota
+- **Author:** IlhamRyota
+- **Contributor:** [Aji Eka](https://github.com/jiekam) (Portable Edition, Updater & Uninstaller)
 - **Copyright:** © RyotaQC V5
 - Repo: https://github.com/ilhamryota/RyotaQC-V5-Online
 

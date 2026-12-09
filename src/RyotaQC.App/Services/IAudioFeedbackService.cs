@@ -6,7 +6,10 @@ namespace RyotaQC.App.Services;
 /// </summary>
 public interface IAudioFeedbackService
 {
-    /// <summary>Status mute untuk audio efek navigasi panah menu (tidak mematikan audio fungsi QC).</summary>
+    /// <summary>Terjadi saat status mute SFX UI berubah.</summary>
+    event Action<bool>? MuteChanged;
+
+    /// <summary>Status mute untuk seluruh SFX UI navigasi/aksi (tidak mematikan audio tes fungsi QC).</summary>
     bool IsMovementMuted { get; set; }
 
     /// <summary>Played when entering a menu (click tile or Enter).</summary>

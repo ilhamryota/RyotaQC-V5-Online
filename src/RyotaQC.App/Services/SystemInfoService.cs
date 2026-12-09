@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.Management;
 using System.Runtime.InteropServices;
 using System.Text;
+using Microsoft.Win32;
 using RyotaQC.App.Models;
 
 namespace RyotaQC.App.Services;
@@ -23,9 +25,17 @@ public sealed class SystemInfoService : ISystemInfoService
 
             var osName = GetWmiValue("Win32_OperatingSystem", "Caption") ?? "N/A";
             var osVersion = GetWmiValue("Win32_OperatingSystem", "Version") ?? Environment.OSVersion.VersionString;
-            var biosSerial = GetWmiValue("Win32_BIOS", "SerialNumber") ?? "N/A";
+            var biosSerialRaw = GetWmiValue("Win32_BIOS", "SerialNumber");
+            if (IsPlaceholderSerial(biosSerialRaw))
+            {
+                biosSerialRaw = GetWmiValue("Win32_SystemEnclosure", "SerialNumber");
+            }
+            var biosSerial = !IsPlaceholderSerial(biosSerialRaw) ? biosSerialRaw!.Trim() : "N/A";
             var cpuName = GetWmiValue("Win32_Processor", "Name") ?? "N/A";
-            var systemModel = GetWmiValue("Win32_ComputerSystem", "Model") ?? "N/A";
+            var rawModel = GetWmiValue("Win32_ComputerSystem", "Model") ?? string.Empty;
+            var manufacturer = GetWmiValue("Win32_ComputerSystem", "Manufacturer") ?? string.Empty;
+            var productVersion = GetWmiValue("Win32_ComputerSystemProduct", "Version") ?? string.Empty;
+            var systemModel = ResolveFriendlySystemModel(manufacturer, rawModel, productVersion);
 
             var ramText = BuildRamSummary();
             var ramInfo = QueryRamDetail();
@@ -46,6 +56,8 @@ public sealed class SystemInfoService : ISystemInfoService
                 OsName = osName,
                 OsVersion = osVersion,
                 SystemModel = systemModel,
+                SystemManufacturer = manufacturer.Trim(),
+                SystemProductVersion = productVersion.Trim(),
                 LoggedInUser = $"{Environment.UserDomainName}\\{Environment.UserName}",
                 UserName = friendlyUser,
                 BiosSerialNumber = biosSerial,
@@ -132,9 +144,9 @@ public sealed class SystemInfoService : ISystemInfoService
         }
 
         var summary = new StringBuilder();
-        summary.AppendLine($"Ram Terinstall = {ramTotalGb:F1} GB");
-        summary.AppendLine($"Slot Tersedia = {availableSlots} Slot ({(availableSlotGb > 0 ? $"{availableSlotGb:F1} GB est." : "N/A")})");
-        summary.AppendLine($"Slot Terpasang = {installedSlots} Slot ({ramTotalGb:F1} GB total)");
+        summary.AppendLine($"Ram Terinstall = {ramTotalGb.ToString("F1", CultureInfo.InvariantCulture)} GB");
+        summary.AppendLine($"Slot Tersedia = {availableSlots} Slot ({(availableSlotGb > 0 ? $"{availableSlotGb.ToString("F1", CultureInfo.InvariantCulture)} GB est." : "N/A")})");
+        summary.AppendLine($"Slot Terpasang = {installedSlots} Slot ({ramTotalGb.ToString("F1", CultureInfo.InvariantCulture)} GB total)");
         summary.Append($"Speed = {speedInfo} ({ddrInfo})");
 
         if (!string.IsNullOrWhiteSpace(onboardInfo))
@@ -225,7 +237,7 @@ public sealed class SystemInfoService : ISystemInfoService
 
         return new RamDetailInfo
         {
-            Installed = totalGb > 0 ? $"{totalGb:F1} GB" : "N/A",
+            Installed = totalGb > 0 ? $"{totalGb.ToString("F1", CultureInfo.InvariantCulture)} GB" : "N/A",
             SlotsUsed = $"{sticks}",
             SlotsFree = $"{freeSlots}",
             TotalSlots = $"{totalSlots}",
@@ -299,28 +311,19 @@ public sealed class SystemInfoService : ISystemInfoService
     {
         try
         {
-            using var diskSearcher = new ManagementObjectSearcher(
-                "SELECT Index, Model, Size, MediaType, InterfaceType, PNPDeviceID FROM Win32_DiskDrive");
-
-            var disks = diskSearcher.Get()
-                .Cast<ManagementObject>()
-                .OrderBy(x => ParseInt(x["Index"]?.ToString()))
-                .ToList();
-
-            if (disks.Count == 0)
+            var inspected = QueryDisksWithMetadata(excludeRemovable: true);
+            if (inspected.Count == 0)
             {
                 return "N/A";
             }
 
-            var lines = disks
-                .Select(disk =>
+            var lines = inspected
+                .Select(entry =>
                 {
-                    var size = FormatGb(ParseUlong(disk["Size"]), 0);
-                    // Media type + connection are interface-aware: NVMe / M.2 NVMe / SSD
-                    // are treated as SSD, while HDD / M.2 SATA / SATA (II/III) are HDD.
-                    var mediaType = ResolveSimpleMediaType(disk);
-                    var connection = ResolveSimpleConnection(disk);
-                    return $"{mediaType} {connection} — {size} GB";
+                    var size = FormatCommercialStorageSize(entry.Disk.SizeBytes);
+                    var mediaType = ResolveMediaTypeLabel(entry.Disk, entry.Metadata);
+                    var connection = ResolveSimpleConnection(entry.Disk, entry.Metadata);
+                    return $"{mediaType} {connection} — {size}";
                 })
                 .ToList();
 
@@ -333,48 +336,107 @@ public sealed class SystemInfoService : ISystemInfoService
         }
     }
 
-    /// <summary>
-    /// Returns the storage family for a physical disk based on interface and media type.
-    /// Rules (per QC requirement): NVMe / M.2 NVMe / SSD → "SSD";
-    /// HDD / SATA (I/II/III) without a solid-state signal → "HDD".
-    ///
-    /// NVMe/SSD is checked FIRST because Windows reports NVMe drives with
-    /// MediaType "Fixed hard disk media" — checking "hard disk" first was the
-    /// bug that sent NVMe/SSD units into the ERP HDD column.
-    /// </summary>
-    private static string ResolveSimpleMediaType(ManagementObject disk)
+    private sealed class InspectedDiskEntry
     {
-        var meta = disk["MediaType"]?.ToString() ?? string.Empty;
-        var model = disk["Model"]?.ToString() ?? string.Empty;
-        var pnp = disk["PNPDeviceID"]?.ToString() ?? string.Empty;
-        var iface = disk["InterfaceType"]?.ToString() ?? string.Empty;
-        var raw = $"{model} {meta} {pnp} {iface}".ToLowerInvariant();
-
-        // NVMe / M.2 NVMe / SSD (explicit solid-state signals) → SSD.
-        if (raw.Contains("nvme") || raw.Contains("ssd") || raw.Contains("solid state"))
-        {
-            return "SSD";
-        }
-
-        // HDD / rotational drives / SATA-family without SSD signal → HDD.
-        if (raw.Contains("hdd") || raw.Contains("hard disk") || raw.Contains("harddisk")
-            || raw.Contains("sata")
-            || raw.Contains("7200rpm") || raw.Contains("5400rpm"))
-        {
-            return "HDD";
-        }
-
-        return "Disk";
+        public required PhysicalDiskInfo Disk { get; init; }
+        public required ManagementObject RawObject { get; init; }
+        public StoragePhysicalMetadata? Metadata { get; init; }
     }
 
-    private static string ResolveSimpleConnection(ManagementObject disk)
+    private List<InspectedDiskEntry> QueryDisksWithMetadata(bool excludeRemovable)
     {
-        var pnp = disk["PNPDeviceID"]?.ToString() ?? string.Empty;
-        var model = disk["Model"]?.ToString() ?? string.Empty;
-        var iface = disk["InterfaceType"]?.ToString() ?? string.Empty;
-        var raw = $"{pnp} {model} {iface}".ToLowerInvariant();
+        var physicalMetadata = GetPhysicalDiskMetadata();
+        var remainingMetadata = new List<StoragePhysicalMetadata>(physicalMetadata);
 
-        if (raw.Contains("nvme"))
+        using var diskSearcher = new ManagementObjectSearcher(
+            "SELECT DeviceID, Index, Model, Size, MediaType, InterfaceType, PNPDeviceID, SerialNumber FROM Win32_DiskDrive");
+
+        var diskObjects = diskSearcher.Get().Cast<ManagementObject>().ToList();
+        var ordered = diskObjects
+            .Select(item => new
+            {
+                RawObject = item,
+                Disk = new PhysicalDiskInfo
+                {
+                    DeviceId = item["DeviceID"]?.ToString() ?? string.Empty,
+                    Index = ParseInt(item["Index"]?.ToString()),
+                    Model = item["Model"]?.ToString() ?? "Unknown Disk",
+                    MediaType = item["MediaType"]?.ToString() ?? string.Empty,
+                    SizeBytes = ParseUlong(item["Size"]),
+                    InterfaceType = item["InterfaceType"]?.ToString() ?? string.Empty,
+                    PnpDeviceId = item["PNPDeviceID"]?.ToString() ?? string.Empty,
+                    SerialNumber = item["SerialNumber"]?.ToString() ?? string.Empty
+                }
+            })
+            .OrderBy(x => x.Disk.Index)
+            .ToList();
+
+        var result = new List<InspectedDiskEntry>(ordered.Count);
+        foreach (var entry in ordered)
+        {
+            var metadata = ResolvePhysicalMetadata(entry.Disk, remainingMetadata);
+            if (metadata is not null)
+            {
+                remainingMetadata.Remove(metadata);
+            }
+
+            if (excludeRemovable && IsRemovableOrExternalDisk(entry.Disk, metadata))
+            {
+                continue;
+            }
+
+            result.Add(new InspectedDiskEntry
+            {
+                Disk = entry.Disk,
+                RawObject = entry.RawObject,
+                Metadata = metadata
+            });
+        }
+
+        return result;
+    }
+
+    private static bool IsRemovableOrExternalDisk(PhysicalDiskInfo disk, StoragePhysicalMetadata? metadata)
+    {
+        if (metadata is not null && metadata.BusType is 7 or 12 or 13 or 15)
+        {
+            // 7=USB, 12=SD, 13=MMC, 15=File Backed Virtual (ISO/VHD)
+            return true;
+        }
+
+        var iface = (disk.InterfaceType ?? string.Empty).ToLowerInvariant();
+        var pnp = (disk.PnpDeviceId ?? string.Empty).ToLowerInvariant();
+        var media = (disk.MediaType ?? string.Empty).ToLowerInvariant();
+        var model = (disk.Model ?? string.Empty).ToLowerInvariant();
+
+        if (iface.Contains("usb") || iface.Contains("1394") || iface.Contains("sd"))
+        {
+            return true;
+        }
+
+        if (pnp.Contains("usbstor") || pnp.Contains(@"usb\") || pnp.Contains("sdstorage") || pnp.Contains("msft") && model.Contains("virtual"))
+        {
+            return true;
+        }
+
+        if (media.Contains("removable") || media.Contains("external"))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private static string ResolveSimpleConnection(PhysicalDiskInfo disk, StoragePhysicalMetadata? metadata)
+    {
+        var pnp = disk.PnpDeviceId ?? string.Empty;
+        var model = disk.Model ?? string.Empty;
+        var iface = disk.InterfaceType ?? string.Empty;
+        var loc = metadata?.PhysicalLocation ?? string.Empty;
+        var friendly = metadata?.FriendlyName ?? string.Empty;
+        var raw = $"{pnp} {model} {iface} {loc} {friendly}".ToLowerInvariant();
+
+        if (metadata?.BusType == 17 || raw.Contains("nvme"))
         {
             return "M.2 NVMe";
         }
@@ -394,12 +456,17 @@ public sealed class SystemInfoService : ISystemInfoService
             return "SATA II";
         }
 
-        if (raw.Contains("sata"))
+        if (metadata?.BusType == 11 || raw.Contains("sata"))
         {
             return "SATA";
         }
 
-        return string.IsNullOrWhiteSpace(iface) ? "N/A" : iface;
+        if (metadata?.BusType == 12 || raw.Contains("sd"))
+        {
+            return "eMMC / SD";
+        }
+
+        return string.IsNullOrWhiteSpace(iface) ? "Internal" : iface;
     }
 
     private List<StorageDriveInfo> BuildStorageDrives()
@@ -408,47 +475,21 @@ public sealed class SystemInfoService : ISystemInfoService
 
         try
         {
-            var physicalMetadata = GetPhysicalDiskMetadata();
+            var inspected = QueryDisksWithMetadata(excludeRemovable: false);
 
-            using var diskSearcher = new ManagementObjectSearcher(
-                "SELECT DeviceID, Index, Model, Size, MediaType, InterfaceType, PNPDeviceID, SerialNumber FROM Win32_DiskDrive");
-
-            var remainingMetadata = new List<StoragePhysicalMetadata>(physicalMetadata);
-
-            var diskObjects = diskSearcher.Get().Cast<ManagementObject>().ToList();
-
-            var disks = diskObjects
-                .Select(item => new PhysicalDiskInfo
-                {
-                    DeviceId = item["DeviceID"]?.ToString() ?? string.Empty,
-                    Index = ParseInt(item["Index"]?.ToString()),
-                    Model = item["Model"]?.ToString() ?? "Unknown Disk",
-                    MediaType = item["MediaType"]?.ToString() ?? string.Empty,
-                    SizeBytes = ParseUlong(item["Size"]),
-                    InterfaceType = item["InterfaceType"]?.ToString() ?? string.Empty,
-                    PnpDeviceId = item["PNPDeviceID"]?.ToString() ?? string.Empty,
-                    SerialNumber = item["SerialNumber"]?.ToString() ?? string.Empty
-                })
-                .OrderBy(x => x.Index)
-                .ToList();
-
-            foreach (var disk in disks)
+            foreach (var entry in inspected)
             {
-                var metadata = ResolvePhysicalMetadata(disk, remainingMetadata);
-                if (metadata is not null)
-                {
-                    remainingMetadata.Remove(metadata);
-                }
-
-                var diskObj = diskObjects.FirstOrDefault(d => string.Equals(
-                    d["DeviceID"]?.ToString(),
-                    disk.DeviceId,
-                    StringComparison.OrdinalIgnoreCase));
-                var volumes = GetLogicalVolumesForDisk(diskObj!);
-                var totalDiskBytes = volumes.Count > 0
-                    ? volumes.Aggregate<LogicalVolumeInfo, ulong>(0, (acc, v) => acc + v.SizeBytes)
-                    : disk.SizeBytes;
+                var disk = entry.Disk;
+                var metadata = entry.Metadata;
+                var volumes = GetLogicalVolumesForDisk(entry.RawObject);
+                var totalDiskBytes = disk.SizeBytes > 0
+                    ? disk.SizeBytes
+                    : volumes.Aggregate<LogicalVolumeInfo, ulong>(0, (acc, v) => acc + v.SizeBytes);
                 var mediaType = ResolveMediaTypeLabel(disk, metadata);
+                if (IsRemovableOrExternalDisk(disk, metadata))
+                {
+                    mediaType = "USB / Removable";
+                }
                 var connectionType = ResolveConnectionTypeLabel(disk, metadata);
                 var formFactor = ResolveFormFactorLabel(disk, metadata, connectionType);
 
@@ -498,6 +539,7 @@ public sealed class SystemInfoService : ISystemInfoService
 
         try
         {
+            var registryVram = BuildRegistryVramLookup();
             using var searcher = new ManagementObjectSearcher(
                 "SELECT Name, AdapterRAM, DriverVersion, CurrentHorizontalResolution, CurrentVerticalResolution, CurrentRefreshRate, VideoProcessor, AdapterDACType, InstalledDisplayDrivers, PNPDeviceID FROM Win32_VideoController");
 
@@ -509,7 +551,7 @@ public sealed class SystemInfoService : ISystemInfoService
                     continue;
                 }
 
-                var adapterRamBytes = ParseUlong(adapter["AdapterRAM"]);
+                var adapterRamBytes = ResolveAdapterVramBytes(name, adapter["AdapterRAM"], registryVram);
                 var vramText = adapterRamBytes > 0 ? FormatMemory(adapterRamBytes) : "Shared";
                 var adapterType = ClassifyGpu(name, adapter);
                 var driverVersion = adapter["DriverVersion"]?.ToString() ?? string.Empty;
@@ -729,53 +771,23 @@ public sealed class SystemInfoService : ISystemInfoService
     {
         try
         {
-            using var diskSearcher = new ManagementObjectSearcher(
-                "SELECT DeviceID, Index, Model, Size, MediaType, InterfaceType, PNPDeviceID, SerialNumber FROM Win32_DiskDrive");
-
-            var physicalMetadata = GetPhysicalDiskMetadata();
-            var remainingMetadata = new List<StoragePhysicalMetadata>(physicalMetadata);
-
-            var diskObjects = diskSearcher.Get().Cast<ManagementObject>().ToList();
-
-            var disks = diskObjects
-                .Select(item => new PhysicalDiskInfo
-                {
-                    DeviceId = item["DeviceID"]?.ToString() ?? string.Empty,
-                    Index = ParseInt(item["Index"]?.ToString()),
-                    Model = item["Model"]?.ToString() ?? "Unknown Disk",
-                    MediaType = item["MediaType"]?.ToString() ?? string.Empty,
-                    SizeBytes = ParseUlong(item["Size"]),
-                    InterfaceType = item["InterfaceType"]?.ToString() ?? string.Empty,
-                    PnpDeviceId = item["PNPDeviceID"]?.ToString() ?? string.Empty,
-                    SerialNumber = item["SerialNumber"]?.ToString() ?? string.Empty
-                })
-                .OrderBy(x => x.Index)
-                .ToList();
-
-            if (disks.Count == 0)
+            var inspected = QueryDisksWithMetadata(excludeRemovable: true);
+            if (inspected.Count == 0)
             {
                 return "N/A";
             }
 
             var output = new StringBuilder();
 
-            for (var i = 0; i < disks.Count; i++)
+            for (var i = 0; i < inspected.Count; i++)
             {
-                var disk = disks[i];
-                var metadata = ResolvePhysicalMetadata(disk, remainingMetadata);
-                if (metadata is not null)
-                {
-                    remainingMetadata.Remove(metadata);
-                }
-
-                var diskObj = diskObjects.FirstOrDefault(d => string.Equals(
-                    d["DeviceID"]?.ToString(),
-                    disk.DeviceId,
-                    StringComparison.OrdinalIgnoreCase));
-                var volumes = GetLogicalVolumesForDisk(diskObj!);
-                var totalDiskBytes = volumes.Count > 0
-                    ? volumes.Aggregate<LogicalVolumeInfo, ulong>(0, (acc, v) => acc + v.SizeBytes)
-                    : disk.SizeBytes;
+                var entry = inspected[i];
+                var disk = entry.Disk;
+                var metadata = entry.Metadata;
+                var volumes = GetLogicalVolumesForDisk(entry.RawObject);
+                var totalDiskBytes = disk.SizeBytes > 0
+                    ? disk.SizeBytes
+                    : volumes.Aggregate<LogicalVolumeInfo, ulong>(0, (acc, v) => acc + v.SizeBytes);
                 var mediaType = ResolveMediaTypeLabel(disk, metadata);
                 var connectionType = ResolveConnectionTypeLabel(disk, metadata);
                 var formFactor = ResolveFormFactorLabel(disk, metadata, connectionType);
@@ -785,26 +797,22 @@ public sealed class SystemInfoService : ISystemInfoService
                 output.AppendLine($"Jenis Disk = {mediaType}");
                 output.AppendLine($"Interface = {connectionType}");
                 output.AppendLine($"Form Factor = {formFactor}");
-                output.AppendLine($"Total Disk = {FormatGb(totalDiskBytes, 2)} GB");
+                output.AppendLine($"Total Disk = {FormatCommercialStorageSize(totalDiskBytes)} ({FormatGb(totalDiskBytes, 1)} GB)");
 
-                if (volumes.Count == 0)
-                {
-                    // No logical volume mapping found; keep disk summary only.
-                }
-                else
+                if (volumes.Count > 0)
                 {
                     foreach (var volume in volumes.OrderBy(x => x.DeviceId, StringComparer.OrdinalIgnoreCase))
                     {
                         var volumeName = string.IsNullOrWhiteSpace(volume.VolumeName) ? "Local Disk" : volume.VolumeName;
                         var driveLetter = volume.DeviceId.Replace(":", string.Empty);
                         output.AppendLine(
-                            $"{volumeName} ( {driveLetter} ) = {FormatGb(volume.SizeBytes, 2)} GB ({(string.IsNullOrWhiteSpace(volume.FileSystem) ? "N/A" : volume.FileSystem)})");
+                            $"{volumeName} ( {driveLetter} ) = {FormatGb(volume.SizeBytes, 1)} GB ({(string.IsNullOrWhiteSpace(volume.FileSystem) ? "N/A" : volume.FileSystem)})");
                     }
 
                     output.Length -= Environment.NewLine.Length;
                 }
 
-                if (i < disks.Count - 1)
+                if (i < inspected.Count - 1)
                 {
                     output.AppendLine();
                     output.AppendLine();
@@ -947,17 +955,32 @@ public sealed class SystemInfoService : ISystemInfoService
             {
                 return "SCM";
             }
+
+            // NVMe drives are always solid-state even if MediaType is 0 (Unspecified).
+            if (metadata.BusType == 17)
+            {
+                return "SSD";
+            }
         }
 
-        var guess = $"{disk.Model} {disk.MediaType}".ToLowerInvariant();
-        if (guess.Contains("nvme") || guess.Contains("ssd") || guess.Contains("solid state"))
+        // Ignore generic Windows "Fixed hard disk media" boilerplate when classifying by name;
+        // every SATA SSD also reports MediaType == "Fixed hard disk media" in Win32_DiskDrive.
+        var modelAndMeta = $"{disk.Model} {metadata?.FriendlyName} {metadata?.Model} {disk.PnpDeviceId}".ToLowerInvariant();
+        if (modelAndMeta.Contains("nvme") || modelAndMeta.Contains("ssd") || modelAndMeta.Contains("solid state") || modelAndMeta.Contains("emmc"))
         {
             return "SSD";
         }
 
-        if (guess.Contains("hdd") || guess.Contains("hard disk") || guess.Contains("7200rpm") || guess.Contains("5400rpm"))
+        if (modelAndMeta.Contains("hdd") || modelAndMeta.Contains("7200rpm") || modelAndMeta.Contains("5400rpm") ||
+            modelAndMeta.Contains("rotational") || modelAndMeta.Contains("westerndigital") && modelAndMeta.Contains("wd"))
         {
             return "HDD";
+        }
+
+        if ((modelAndMeta.Contains("m.2") || modelAndMeta.Contains("ngff")) &&
+            !modelAndMeta.Contains("hdd") && !modelAndMeta.Contains("rpm"))
+        {
+            return "SSD";
         }
 
         return "Unknown";
@@ -1145,6 +1168,7 @@ public sealed class SystemInfoService : ISystemInfoService
     {
         try
         {
+            var registryVram = BuildRegistryVramLookup();
             using var searcher = new ManagementObjectSearcher("SELECT Name, AdapterRAM FROM Win32_VideoController");
             var lines = new List<string>();
 
@@ -1156,8 +1180,8 @@ public sealed class SystemInfoService : ISystemInfoService
                     continue;
                 }
 
-                var adapterRamBytes = ParseUlong(adapter["AdapterRAM"]);
-                var vramText = adapterRamBytes > 0 ? FormatMemory(adapterRamBytes) : "N/A";
+                var adapterRamBytes = ResolveAdapterVramBytes(name, adapter["AdapterRAM"], registryVram);
+                var vramText = adapterRamBytes > 0 ? FormatMemory(adapterRamBytes) : "Shared / N/A";
                 var line = $"{name}, VRAM {vramText}";
 
                 if (!lines.Contains(line, StringComparer.OrdinalIgnoreCase))
@@ -1259,7 +1283,55 @@ public sealed class SystemInfoService : ISystemInfoService
 
     private static string FormatGb(ulong bytes, int decimals = 0)
     {
-        return (bytes / 1024d / 1024d / 1024d).ToString($"F{decimals}");
+        return (bytes / 1024d / 1024d / 1024d).ToString($"F{decimals}", CultureInfo.InvariantCulture);
+    }
+
+    internal static string FormatCommercialStorageSize(ulong bytes)
+    {
+        if (bytes == 0)
+        {
+            return "0 GB";
+        }
+
+        // Manufacturers size drives in decimal SI units (1 GB = 1,000,000,000 bytes).
+        var decimalGb = bytes / 1_000_000_000d;
+        var tiers = new (double TargetGb, string Label)[]
+        {
+            (32d, "32 GB"),
+            (64d, "64 GB"),
+            (120d, "120 GB"),
+            (128d, "128 GB"),
+            (160d, "160 GB"),
+            (240d, "240 GB"),
+            (250d, "250 GB"),
+            (256d, "256 GB"),
+            (320d, "320 GB"),
+            (480d, "480 GB"),
+            (500d, "500 GB"),
+            (512d, "512 GB"),
+            (750d, "750 GB"),
+            (1000d, "1 TB"),
+            (1024d, "1 TB"),
+            (1500d, "1.5 TB"),
+            (2000d, "2 TB"),
+            (2048d, "2 TB"),
+            (4000d, "4 TB")
+        };
+
+        foreach (var tier in tiers)
+        {
+            if (Math.Abs(decimalGb - tier.TargetGb) <= tier.TargetGb * 0.055d)
+            {
+                return tier.Label;
+            }
+        }
+
+        if (decimalGb >= 950d)
+        {
+            return $"{(decimalGb / 1000d).ToString("0.#", CultureInfo.InvariantCulture)} TB";
+        }
+
+        return $"{Math.Round(decimalGb).ToString("F0", CultureInfo.InvariantCulture)} GB";
     }
 
     private static string FormatMemory(ulong bytes)
@@ -1267,11 +1339,146 @@ public sealed class SystemInfoService : ISystemInfoService
         var gb = bytes / 1024d / 1024d / 1024d;
         if (gb >= 1)
         {
-            return $"{gb:F1} GB";
+            return $"{gb.ToString("F1", CultureInfo.InvariantCulture)} GB";
         }
 
         var mb = bytes / 1024d / 1024d;
-        return $"{mb:F0} MB";
+        return $"{mb.ToString("F0", CultureInfo.InvariantCulture)} MB";
+    }
+
+    internal static bool IsPlaceholderSerial(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return true;
+        }
+
+        var s = raw.Trim();
+        var u = s.ToUpperInvariant();
+        if (u is "-" or "--" or "N/A" or "NA" or "NONE" or "NULL" or "UNKNOWN"
+            or "DEFAULT STRING" or "TO BE FILLED BY O.E.M." or "TO BE FILLED BY OEM"
+            or "SYSTEM SERIAL NUMBER" or "CHASSIS SERIAL NUMBER" or "NOT SPECIFIED"
+            or "NOT APPLICABLE" or "INVALID" or "0123456789" or "123456789")
+        {
+            return true;
+        }
+
+        if (u.Contains("TO BE FILLED", StringComparison.Ordinal) ||
+            u.Contains("DEFAULT STRING", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        return s.All(c => c is '-' or '.' or '0' or 'X' or 'x' or '*' or '_');
+    }
+
+    private static string ResolveFriendlySystemModel(string manufacturer, string rawModel, string productVersion)
+    {
+        var cleanModel = rawModel.Trim();
+        var cleanVer = productVersion.Trim();
+        var verLower = cleanVer.ToLowerInvariant();
+        var verIsGeneric = string.IsNullOrWhiteSpace(cleanVer)
+            || verLower is "none" or "n/a" or "na" or "default string" or "type1productconfigid" or "system version" or "not specified"
+            || verLower.StartsWith("1.", StringComparison.Ordinal)
+            || verLower.StartsWith("v1.", StringComparison.Ordinal)
+            || cleanVer.All(c => char.IsDigit(c) || c == '.');
+
+        if (!verIsGeneric)
+        {
+            if (string.IsNullOrWhiteSpace(cleanModel))
+            {
+                return cleanVer;
+            }
+
+            if (!cleanModel.Contains(cleanVer, StringComparison.OrdinalIgnoreCase))
+            {
+                return $"{cleanVer} · {cleanModel}";
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(cleanModel))
+        {
+            if (!string.IsNullOrWhiteSpace(manufacturer) &&
+                !cleanModel.Contains(manufacturer.Trim(), StringComparison.OrdinalIgnoreCase) &&
+                !manufacturer.Contains("lenovo", StringComparison.OrdinalIgnoreCase))
+            {
+                return $"{manufacturer.Trim()} {cleanModel}".Trim();
+            }
+
+            return cleanModel;
+        }
+
+        return "N/A";
+    }
+
+    private Dictionary<string, ulong> BuildRegistryVramLookup()
+    {
+        var map = new Dictionary<string, ulong>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            const string classPath = @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
+            using var classKey = Registry.LocalMachine.OpenSubKey(classPath);
+            if (classKey is null)
+            {
+                return map;
+            }
+
+            foreach (var subName in classKey.GetSubKeyNames())
+            {
+                if (!subName.All(char.IsDigit))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    using var sub = classKey.OpenSubKey(subName);
+                    if (sub is null)
+                    {
+                        continue;
+                    }
+
+                    var driverDesc = sub.GetValue("DriverDesc")?.ToString();
+                    var memObj = sub.GetValue("HardwareInformation.qwMemorySize");
+                    ulong bytes = memObj switch
+                    {
+                        long l when l > 0 => (ulong)l,
+                        ulong u => u,
+                        int i when i > 0 => (ulong)i,
+                        uint ui => ui,
+                        byte[] rawBytes when rawBytes.Length >= 8 => BitConverter.ToUInt64(rawBytes, 0),
+                        byte[] rawBytes when rawBytes.Length == 4 => BitConverter.ToUInt32(rawBytes, 0),
+                        _ => 0
+                    };
+
+                    if (!string.IsNullOrWhiteSpace(driverDesc) && bytes > 0)
+                    {
+                        map[driverDesc.Trim()] = bytes;
+                    }
+                }
+                catch
+                {
+                    // Skip unreadable display driver subkey.
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.Error("Gagal membaca VRAM 64-bit dari registry", ex);
+        }
+
+        return map;
+    }
+
+    private ulong ResolveAdapterVramBytes(string adapterName, object? wmiAdapterRam, Dictionary<string, ulong> registryVram)
+    {
+        var wmiBytes = ParseUlong(wmiAdapterRam);
+        if (registryVram.TryGetValue(adapterName.Trim(), out var regBytes) && regBytes > wmiBytes)
+        {
+            return regBytes;
+        }
+
+        return wmiBytes;
     }
 
     private static int ParseInt(string? value)

@@ -9,6 +9,7 @@
     <Page.Resources>
         <conv:ZeroToVisibilityConverter x:Key="ZeroToVisibilityConverter" />
         <conv:InverseBooleanToVisibilityConverter x:Key="InverseBooleanToVisibilityConverter" />
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
         <!-- Card base (blue neon edge glow) -->
         <Style x:Key="SysCardStyle" TargetType="Border">
             <Setter Property="Background" Value="#2A0F1425" />
@@ -382,34 +383,109 @@
             </StackPanel>
         </Grid>
 
-        <!-- Toolbar -->
-        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,16">
-            <Button Command="{Binding OpenDiskManagementCommand}"
-                    Style="{StaticResource SysToolButtonStyle}">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="&#xE88E;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="#4CA7FF" VerticalAlignment="Center" />
-                    <TextBlock Text="Partisi Disk" Margin="8,0,0,0" VerticalAlignment="Center" />
-                </StackPanel>
-            </Button>
-            <Button Command="{Binding OpenUserAccountsCommand}"
-                    Style="{StaticResource SysToolButtonStyle}">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="&#xE716;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="#4CA7FF" VerticalAlignment="Center" />
-                    <TextBlock Text="Nama Akun" Margin="8,0,0,0" VerticalAlignment="Center" />
-                </StackPanel>
-            </Button>
-            <Button Command="{Binding RefreshCommand}"
-                    Style="{StaticResource SysToolButtonStyle}">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="#4CA7FF" VerticalAlignment="Center" />
-                    <TextBlock Text="Refresh Data" Margin="8,0,0,0" VerticalAlignment="Center" />
-                </StackPanel>
-            </Button>
-        </StackPanel>
+        <!-- Toolbar + Live Search -->
+        <Grid Grid.Row="1" Margin="0,0,0,16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Orientation="Horizontal">
+                <Button Command="{Binding OpenDiskManagementCommand}"
+                        Style="{StaticResource SysToolButtonStyle}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE88E;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="#4CA7FF" VerticalAlignment="Center" />
+                        <TextBlock Text="Partisi Disk" Margin="8,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Command="{Binding OpenUserAccountsCommand}"
+                        Style="{StaticResource SysToolButtonStyle}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE716;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="#4CA7FF" VerticalAlignment="Center" />
+                        <TextBlock Text="Nama Akun" Margin="8,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Command="{Binding RefreshCommand}"
+                        Style="{StaticResource SysToolButtonStyle}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="#4CA7FF" VerticalAlignment="Center" />
+                        <TextBlock Text="Refresh Data" Margin="8,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+
+            <Border Grid.Column="1"
+                    HorizontalAlignment="Right"
+                    MinWidth="330"
+                    MaxWidth="440"
+                    Height="42"
+                    CornerRadius="21"
+                    Background="#28101A32"
+                    BorderBrush="#664CA7FF"
+                    BorderThickness="1.2"
+                    Padding="14,0">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="&#xE721;"
+                               FontFamily="Segoe MDL2 Assets"
+                               FontSize="14"
+                               Foreground="#60A5FA"
+                               VerticalAlignment="Center"
+                               Margin="0,0,10,0" />
+                    <Grid Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="Cari hardware, NVMe, GPU, SN, RAM..."
+                                   Foreground="#64748B"
+                                   FontFamily="Segoe UI"
+                                   FontSize="13"
+                                   IsHitTestVisible="False"
+                                   VerticalAlignment="Center"
+                                   Visibility="{Binding SearchQuery.Length, Converter={StaticResource ZeroToVisibilityConverter}}" />
+                        <TextBox x:Name="SystemSearchTextBox"
+                                 Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}"
+                                 Background="Transparent"
+                                 BorderThickness="0"
+                                 Foreground="#F6F8FF"
+                                 CaretBrush="#38BDF8"
+                                 FontFamily="Segoe UI"
+                                 FontSize="13.5"
+                                 VerticalAlignment="Center" />
+                    </Grid>
+                    <Button Grid.Column="2"
+                            Command="{Binding ClearSearchCommand}"
+                            Cursor="Hand"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Padding="6,2"
+                            ToolTip="Bersihkan pencarian"
+                            VerticalAlignment="Center">
+                        <TextBlock Text="&#xE711;"
+                                   FontFamily="Segoe MDL2 Assets"
+                                   FontSize="11"
+                                   Foreground="#94A3B8" />
+                    </Button>
+                </Grid>
+            </Border>
+        </Grid>
 
         <!-- Cards -->
         <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
             <StackPanel>
+                <Border Background="#221E3A5F"
+                        BorderBrush="#444CA7FF"
+                        BorderThickness="1"
+                        CornerRadius="10"
+                        Padding="12,8"
+                        Margin="0,0,0,12"
+                        Visibility="{Binding HasSearchQuery, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="{Binding SearchResultSummary}"
+                               Foreground="#9BD7FF"
+                               FontFamily="Segoe UI"
+                               FontSize="13"
+                               FontWeight="SemiBold" />
+                </Border>
 
                 <!-- Row 1: Overview (left) + CPU + RAM (right stacked) -->
                 <Grid>
@@ -418,7 +494,7 @@
                         <ColumnDefinition Width="1*" />
                     </Grid.ColumnDefinitions>
 
-                    <Border Grid.Column="0" Style="{StaticResource SysCardStyle}" Margin="0,0,12,0">
+                    <Border Grid.Column="0" Style="{StaticResource SysCardStyle}" Margin="0,0,12,0" Visibility="{Binding ShowOverviewCard, Converter={StaticResource BoolToVis}}">
                         <StackPanel>
                             <StackPanel Orientation="Horizontal">
                                 <Border Style="{StaticResource ChipStyle}">
@@ -460,7 +536,7 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
-                        <Border Style="{StaticResource SysCardStyle}" Margin="0,0,0,10">
+                        <Border Style="{StaticResource SysCardStyle}" Margin="0,0,0,10" Visibility="{Binding ShowCpuCard, Converter={StaticResource BoolToVis}}">
                             <StackPanel>
                                 <StackPanel Orientation="Horizontal">
                                     <Border Style="{StaticResource ChipStyle}">
@@ -476,7 +552,7 @@
                             </StackPanel>
                         </Border>
 
-                        <Border Grid.Row="1" Style="{StaticResource SysAccentCardStyle}">
+                        <Border Grid.Row="1" Style="{StaticResource SysAccentCardStyle}" Visibility="{Binding ShowRamSummaryCard, Converter={StaticResource BoolToVis}}">
                             <StackPanel>
                                 <StackPanel Orientation="Horizontal">
                                     <Border Style="{StaticResource ChipStyle}">
@@ -498,7 +574,7 @@
                 </Grid>
 
                 <!-- Row 2: Storage Details (full width, per-drive cards) -->
-                <Border Style="{StaticResource SysCardStyle}" Margin="0,12,0,0">
+                <Border Style="{StaticResource SysCardStyle}" Margin="0,12,0,0" Visibility="{Binding ShowStorageCard, Converter={StaticResource BoolToVis}}">
                     <StackPanel>
                         <StackPanel Orientation="Horizontal">
                             <Border Style="{StaticResource ChipStyle}">
@@ -508,9 +584,9 @@
                             <TextBlock Text="{Binding StorageDrives.Count, StringFormat=  ·  {0} drive(s)}" FontFamily="Segoe UI" FontSize="13" Foreground="#7E879A" Margin="10,0,0,0" VerticalAlignment="Center" />
                         </StackPanel>
 
-                        <ItemsControl Margin="0,14,0,0" ItemsSource="{Binding StorageDrives}" ItemTemplate="{StaticResource StorageDriveTemplate}" />
+                        <ItemsControl Margin="0,14,0,0" ItemsSource="{Binding FilteredStorageDrives}" ItemTemplate="{StaticResource StorageDriveTemplate}" />
 
-                        <Border Style="{StaticResource DashedBoxStyle}" Margin="0,0,0,0" Visibility="{Binding StorageDrives.Count, Converter={StaticResource ZeroToVisibilityConverter}}">
+                        <Border Style="{StaticResource DashedBoxStyle}" Margin="0,0,0,0" Visibility="{Binding FilteredStorageDrives.Count, Converter={StaticResource ZeroToVisibilityConverter}}">
                             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                                 <TextBlock Text="&#xEDA2;" FontFamily="Segoe MDL2 Assets" FontSize="20" Foreground="#6A7C90" HorizontalAlignment="Center" />
                                 <TextBlock Text="Tidak ada disk terdeteksi." FontFamily="Segoe UI" FontSize="13" Foreground="#8A93A6" HorizontalAlignment="Center" Margin="0,8,0,0" />
@@ -520,7 +596,7 @@
                 </Border>
 
                 <!-- Row 3: Display Details (full width) -->
-                <Border Style="{StaticResource SysCardStyle}" Margin="0,12,0,0">
+                <Border Style="{StaticResource SysCardStyle}" Margin="0,12,0,0" Visibility="{Binding ShowDisplayCard, Converter={StaticResource BoolToVis}}">
                     <StackPanel>
                         <StackPanel Orientation="Horizontal">
                             <Border Style="{StaticResource ChipStyle}">
@@ -561,7 +637,7 @@
                             </StackPanel>
                         </Border>
 
-                        <ItemsControl Margin="0,12,0,0" ItemsSource="{Binding DisplayAdapters}" ItemTemplate="{StaticResource DisplayAdapterTemplate}" />
+                        <ItemsControl Margin="0,12,0,0" ItemsSource="{Binding FilteredDisplayAdapters}" ItemTemplate="{StaticResource DisplayAdapterTemplate}" />
 
                         <Border Style="{StaticResource DashedBoxStyle}" Margin="0,0,0,0" Visibility="{Binding HasDisplayAdapters, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
                             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -574,7 +650,7 @@
 
                 <!-- Row 4: Operating System / Memory / Processor -->
                 <UniformGrid Columns="3" Margin="0,12,0,0">
-                    <Border Style="{StaticResource SysCardStyle}" Margin="0,0,10,0">
+                    <Border Style="{StaticResource SysCardStyle}" Margin="0,0,10,0" Visibility="{Binding ShowOsCard, Converter={StaticResource BoolToVis}}">
                         <StackPanel>
                             <StackPanel Orientation="Horizontal">
                                 <Border Style="{StaticResource ChipStyle}">
@@ -599,7 +675,7 @@
                         </StackPanel>
                     </Border>
 
-                    <Border Style="{StaticResource SysCardStyle}" Margin="0,0,10,0">
+                    <Border Style="{StaticResource SysCardStyle}" Margin="0,0,10,0" Visibility="{Binding ShowMemoryCard, Converter={StaticResource BoolToVis}}">
                         <StackPanel>
                             <StackPanel Orientation="Horizontal">
                                 <Border Style="{StaticResource ChipStyle}">
@@ -639,7 +715,7 @@
                         </StackPanel>
                     </Border>
 
-                    <Border Style="{StaticResource SysAccentCardStyle}">
+                    <Border Style="{StaticResource SysAccentCardStyle}" Visibility="{Binding ShowProcessorRowCard, Converter={StaticResource BoolToVis}}">
                         <StackPanel>
                             <StackPanel Orientation="Horizontal">
                                 <Border Style="{StaticResource ChipStyle}">

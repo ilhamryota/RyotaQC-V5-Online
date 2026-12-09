@@ -10,6 +10,14 @@ public partial class SystemInformationPage : Page
     {
         InitializeComponent();
         DataContext = viewModel;
+        viewModel.SearchFocusRequested += () =>
+        {
+            Dispatcher.BeginInvoke(() =>
+            {
+                SystemSearchTextBox.Focus();
+                SystemSearchTextBox.SelectAll();
+            });
+        };
     }
 
     private Window? HostWindow => Window.GetWindow(this);

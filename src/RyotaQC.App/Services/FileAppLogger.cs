@@ -34,18 +34,32 @@ public sealed class FileAppLogger : IAppLogger
     /// </summary>
     internal static string ResolveLogFolder()
     {
-        var candidates = new[]
-        {
-            Path.Combine(WorkspacePathService.FindWorkspaceRoot(), "logs"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RyotaQC", "logs"),
-            Path.Combine(Path.GetTempPath(), "RyotaQC", "logs")
-        };
+        var workspaceRoot = WorkspacePathService.FindWorkspaceRoot();
+        var isDevCheckout = WorkspacePathService.IsSourceCheckout(workspaceRoot);
+
+        var candidates = isDevCheckout
+            ? new[]
+            {
+                Path.Combine(workspaceRoot, "logs"),
+                Path.Combine(WorkspacePathService.GetWritableAppDataRoot(), "logs"),
+                Path.Combine(Path.GetTempPath(), "RyotaQC", "logs")
+            }
+            : new[]
+            {
+                Path.Combine(WorkspacePathService.GetWritableAppDataRoot(), "logs"),
+                Path.Combine(Path.GetTempPath(), "RyotaQC", "logs"),
+                Path.Combine(workspaceRoot, "logs")
+            };
 
         foreach (var candidate in candidates)
         {
             try
             {
                 Directory.CreateDirectory(candidate);
+                // Verify real write permissions (Program Files may allow CreateDirectory without write access).
+                var probe = Path.Combine(candidate, $".write-test-{Environment.ProcessId}.tmp");
+                File.WriteAllText(probe, string.Empty);
+                File.Delete(probe);
                 return candidate;
             }
             catch (Exception)

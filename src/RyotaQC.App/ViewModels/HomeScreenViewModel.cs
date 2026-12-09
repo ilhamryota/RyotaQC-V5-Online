@@ -60,7 +60,16 @@ public partial class HomeScreenViewModel : ObservableObject
     private string muteIconGlyph = "\uE767";
 
     [ObservableProperty]
-    private string muteToolTip = "Mute SFX Navigasi Panah";
+    private string muteToolTip = "Mute SFX Navigasi & Menu";
+
+    [ObservableProperty]
+    private string copySnIconGlyph = "\uE8C8";
+
+    [ObservableProperty]
+    private string copySnToolTip = "Salin Serial Number";
+
+    [ObservableProperty]
+    private bool hasCopiedSn;
 
     public HomeScreenViewModel(
         INavigationService navigationService,
@@ -82,17 +91,15 @@ public partial class HomeScreenViewModel : ObservableObject
         var v = _updateService.GetCurrentVersion();
         AppVersionText = $"v{v.Major}.{v.Minor}.{v.Build}";
 
-        IsMovementMuted = _audio.IsMovementMuted;
-        MuteIconGlyph = IsMovementMuted ? "\uE74F" : "\uE767";
-        MuteToolTip = IsMovementMuted ? "Unmute SFX Navigasi Panah" : "Mute SFX Navigasi Panah";
+        SyncMuteState(_audio.IsMovementMuted);
+        _audio.MuteChanged += muted => Application.Current?.Dispatcher.Invoke(() => SyncMuteState(muted));
 
         ToggleMovementMuteCommand = new RelayCommand(() =>
         {
             _audio.IsMovementMuted = !_audio.IsMovementMuted;
-            IsMovementMuted = _audio.IsMovementMuted;
-            MuteIconGlyph = IsMovementMuted ? "\uE74F" : "\uE767";
-            MuteToolTip = IsMovementMuted ? "Unmute SFX Navigasi Panah" : "Mute SFX Navigasi Panah";
         });
+
+        CopySerialNumberCommand = new RelayCommand(CopySerialNumber);
 
         Menus = new ObservableCollection<HomeMenu>
         {
@@ -176,6 +183,8 @@ public partial class HomeScreenViewModel : ObservableObject
     public IRelayCommand OpenSearchCommand { get; }
 
     public IRelayCommand ToggleMovementMuteCommand { get; }
+
+    public IRelayCommand CopySerialNumberCommand { get; }
 
     public IRelayCommand OpenInstagramCommand { get; }
 
@@ -350,6 +359,49 @@ public partial class HomeScreenViewModel : ObservableObject
         catch (Exception ex)
         {
             _feedbackService.ShowToast("Gagal membuka link: " + ex.Message, false);
+        }
+    }
+
+    private void SyncMuteState(bool muted)
+    {
+        IsMovementMuted = muted;
+        MuteIconGlyph = muted ? "\uE74F" : "\uE767";
+        MuteToolTip = muted ? "Unmute SFX Navigasi & Menu" : "Mute SFX Navigasi & Menu";
+    }
+
+    private void CopySerialNumber()
+    {
+        var sn = (SerialNumber ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(sn) ||
+            sn.Equals("Loading...", StringComparison.OrdinalIgnoreCase) ||
+            SystemInfoService.IsPlaceholderSerial(sn))
+        {
+            _feedbackService.ShowToast("Serial Number belum terbaca / tidak tersedia untuk disalin.", false);
+            return;
+        }
+
+        try
+        {
+            Clipboard.SetText(sn);
+            HasCopiedSn = true;
+            CopySnIconGlyph = "\uE73E";
+            CopySnToolTip = "Tersalin ke Clipboard!";
+            _feedbackService.ShowToast($"Serial Number disalin: {sn}", true);
+
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(1800).ConfigureAwait(false);
+                Application.Current?.Dispatcher.Invoke(() =>
+                {
+                    HasCopiedSn = false;
+                    CopySnIconGlyph = "\uE8C8";
+                    CopySnToolTip = "Salin Serial Number";
+                });
+            });
+        }
+        catch (Exception ex)
+        {
+            _feedbackService.ShowToast("Gagal menyalin SN: " + ex.Message, false);
         }
     }
 

@@ -5,115 +5,693 @@
       xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
       mc:Ignorable="d"
       Background="Transparent">
+    <Page.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+
+        <!-- Surface & card tokens matching RyotaQC Dark Slate & Electric Blue -->
+        <Style x:Key="AboutCardStyle" TargetType="Border">
+            <Setter Property="Background" Value="#E60D1320" />
+            <Setter Property="BorderBrush" Value="#FF1E293B" />
+            <Setter Property="BorderThickness" Value="1.1" />
+            <Setter Property="CornerRadius" Value="16" />
+            <Setter Property="Padding" Value="22" />
+            <Setter Property="Effect">
+                <Setter.Value>
+                    <DropShadowEffect BlurRadius="22" ShadowDepth="4" Opacity="0.32" Color="#FF020617" />
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Interactive person / contributor card button -->
+        <Style x:Key="ProfileLinkButtonStyle" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="CardHost"
+                                Background="#FF11192B"
+                                BorderBrush="#FF1E293B"
+                                BorderThickness="1.1"
+                                CornerRadius="13"
+                                Padding="16,13"
+                                RenderTransformOrigin="0.5,0.5">
+                            <Border.RenderTransform>
+                                <ScaleTransform x:Name="HoverScale" ScaleX="1" ScaleY="1" />
+                            </Border.RenderTransform>
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="CardHost" Property="Background" Value="#FF16223A" />
+                                <Setter TargetName="CardHost" Property="BorderBrush" Value="#FF38BDF8" />
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="HoverScale"
+                                                             Storyboard.TargetProperty="ScaleX"
+                                                             To="1.015" Duration="0:0:0.18">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <CubicEase EasingMode="EaseOut" />
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                            <DoubleAnimation Storyboard.TargetName="HoverScale"
+                                                             Storyboard.TargetProperty="ScaleY"
+                                                             To="1.015" Duration="0:0:0.18">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <CubicEase EasingMode="EaseOut" />
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="HoverScale"
+                                                             Storyboard.TargetProperty="ScaleX"
+                                                             To="1" Duration="0:0:0.18" />
+                                            <DoubleAnimation Storyboard.TargetName="HoverScale"
+                                                             Storyboard.TargetProperty="ScaleY"
+                                                             To="1" Duration="0:0:0.18" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="CardHost" Property="Background" Value="#FF1D2E4E" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Primary animated update CTA -->
+        <Style x:Key="AboutPrimaryButtonStyle" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Height" Value="40" />
+            <Setter Property="Padding" Value="20,0" />
+            <Setter Property="Foreground" Value="#FFFFFFFF" />
+            <Setter Property="FontFamily" Value="Segoe UI" />
+            <Setter Property="FontSize" Value="13.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="BtnHost"
+                                CornerRadius="10"
+                                BorderBrush="#FF60A5FA"
+                                BorderThickness="1"
+                                RenderTransformOrigin="0.5,0.5">
+                            <Border.RenderTransform>
+                                <ScaleTransform x:Name="BtnScale" ScaleX="1" ScaleY="1" />
+                            </Border.RenderTransform>
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                    <GradientStop Color="#FF1D4ED8" Offset="0" />
+                                    <GradientStop Color="#FF2563EB" Offset="0.6" />
+                                    <GradientStop Color="#FF0EA5E9" Offset="1" />
+                                </LinearGradientBrush>
+                            </Border.Background>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="BtnHost" Property="BorderBrush" Value="#FF93C5FD" />
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="BtnScale" Storyboard.TargetProperty="ScaleX" To="1.02" Duration="0:0:0.15" />
+                                            <DoubleAnimation Storyboard.TargetName="BtnScale" Storyboard.TargetProperty="ScaleY" To="1.02" Duration="0:0:0.15" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="BtnScale" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.15" />
+                                            <DoubleAnimation Storyboard.TargetName="BtnScale" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.15" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="BtnHost" Property="Opacity" Value="0.5" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Capability chip badge -->
+        <Style x:Key="CapabilityChipStyle" TargetType="Border">
+            <Setter Property="Background" Value="#FF0B1120" />
+            <Setter Property="BorderBrush" Value="#FF1E293B" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="11" />
+            <Setter Property="Padding" Value="13,11" />
+            <Setter Property="Margin" Value="0,0,8,8" />
+        </Style>
+    </Page.Resources>
+
+    <!-- Staggered entrance animations + continuous emblem pulse -->
     <Page.Triggers>
         <EventTrigger RoutedEvent="Page.Loaded">
             <BeginStoryboard>
                 <Storyboard>
-                    <DoubleAnimation Storyboard.TargetName="SettingsPanel"
+                    <!-- Header reveal -->
+                    <DoubleAnimation Storyboard.TargetName="HeaderBar"
                                      Storyboard.TargetProperty="Opacity"
-                                     From="0" To="1"
-                                     Duration="0:0:0.30">
+                                     From="0" To="1" Duration="0:0:0.28" />
+                    <DoubleAnimation Storyboard.TargetName="HeaderTranslate"
+                                     Storyboard.TargetProperty="Y"
+                                     From="-10" To="0" Duration="0:0:0.30">
                         <DoubleAnimation.EasingFunction>
                             <CubicEase EasingMode="EaseOut" />
                         </DoubleAnimation.EasingFunction>
                     </DoubleAnimation>
-                    <DoubleAnimation Storyboard.TargetName="SettingsPanel"
-                                     Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)"
-                                     From="18" To="0"
-                                     Duration="0:0:0.34">
+
+                    <!-- Left column staggered entrance -->
+                    <DoubleAnimation Storyboard.TargetName="LeftColumn"
+                                     Storyboard.TargetProperty="Opacity"
+                                     From="0" To="1" BeginTime="0:0:0.06" Duration="0:0:0.38" />
+                    <DoubleAnimation Storyboard.TargetName="LeftTranslate"
+                                     Storyboard.TargetProperty="Y"
+                                     From="22" To="0" BeginTime="0:0:0.06" Duration="0:0:0.42">
                         <DoubleAnimation.EasingFunction>
                             <CubicEase EasingMode="EaseOut" />
                         </DoubleAnimation.EasingFunction>
                     </DoubleAnimation>
+
+                    <!-- Right column staggered entrance -->
+                    <DoubleAnimation Storyboard.TargetName="RightColumn"
+                                     Storyboard.TargetProperty="Opacity"
+                                     From="0" To="1" BeginTime="0:0:0.14" Duration="0:0:0.40" />
+                    <DoubleAnimation Storyboard.TargetName="RightTranslate"
+                                     Storyboard.TargetProperty="Y"
+                                     From="26" To="0" BeginTime="0:0:0.14" Duration="0:0:0.44">
+                        <DoubleAnimation.EasingFunction>
+                            <CubicEase EasingMode="EaseOut" />
+                        </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+
+                    <!-- Subtle continuous ambient glow pulse around app emblem -->
+                    <DoubleAnimation Storyboard.TargetName="EmblemPulseScale"
+                                     Storyboard.TargetProperty="ScaleX"
+                                     From="1.0" To="1.12"
+                                     Duration="0:0:2.4"
+                                     AutoReverse="True"
+                                     RepeatBehavior="Forever">
+                        <DoubleAnimation.EasingFunction>
+                            <SineEase EasingMode="EaseInOut" />
+                        </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                    <DoubleAnimation Storyboard.TargetName="EmblemPulseScale"
+                                     Storyboard.TargetProperty="ScaleY"
+                                     From="1.0" To="1.12"
+                                     Duration="0:0:2.4"
+                                     AutoReverse="True"
+                                     RepeatBehavior="Forever">
+                        <DoubleAnimation.EasingFunction>
+                            <SineEase EasingMode="EaseInOut" />
+                        </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                    <DoubleAnimation Storyboard.TargetName="EmblemGlowRing"
+                                     Storyboard.TargetProperty="Opacity"
+                                     From="0.35" To="0.80"
+                                     Duration="0:0:2.4"
+                                     AutoReverse="True"
+                                     RepeatBehavior="Forever" />
                 </Storyboard>
             </BeginStoryboard>
         </EventTrigger>
     </Page.Triggers>
-    <Grid>
+
+    <Grid Margin="6,0,6,6">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <Grid>
+        <!-- Header -->
+        <Grid x:Name="HeaderBar" Opacity="0" Margin="0,4,0,14">
+            <Grid.RenderTransform>
+                <TranslateTransform x:Name="HeaderTranslate" Y="0" />
+            </Grid.RenderTransform>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
             <Button Command="{Binding BackToHomeCommand}"
                     Style="{StaticResource BackIconButtonStyle}"
                     ToolTip="Kembali ke Main Menu" />
 
-            <TextBlock Grid.Column="1"
-                       Text="About"
-                       Style="{StaticResource SectionHeaderTextStyle}" />
+            <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
+                <TextBlock Text="Tentang Aplikasi &amp; Pengaturan"
+                           FontFamily="Segoe UI"
+                           FontSize="26"
+                           FontWeight="Bold"
+                           Foreground="#FFF8FAFC" />
+                <TextBlock Text="Informasi rilis aktif, preferensi sistem, dan kredit pengembang RyotaQC."
+                           FontFamily="Segoe UI"
+                           FontSize="13"
+                           Foreground="#FF94A3B8"
+                           Margin="0,2,0,0" />
+            </StackPanel>
+
+            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                <Border CornerRadius="999"
+                        Background="#222563EB"
+                        BorderBrush="#6638BDF8"
+                        BorderThickness="1"
+                        Padding="13,5"
+                        Margin="0,0,8,0">
+                    <TextBlock Text="{Binding EditionModeLabel}"
+                               FontFamily="Segoe UI"
+                               FontSize="12.5"
+                               FontWeight="SemiBold"
+                               Foreground="#FF7DD3FC" />
+                </Border>
+                <Border CornerRadius="999"
+                        Background="#2210B981"
+                        BorderBrush="#6610B981"
+                        BorderThickness="1"
+                        Padding="13,5">
+                    <TextBlock Text="{Binding Version}"
+                               FontFamily="Consolas"
+                               FontSize="12.5"
+                               FontWeight="Bold"
+                               Foreground="#FF6EE7B7" />
+                </Border>
+            </StackPanel>
         </Grid>
 
-        <Border x:Name="SettingsPanel" Grid.Row="1" Style="{StaticResource Ps5GlassCardStyle}" Margin="0,12,0,0" RenderTransformOrigin="0.5,0.5">
-            <Border.RenderTransform>
-                <TranslateTransform />
-            </Border.RenderTransform>
+        <!-- Two-Column Responsive Layout -->
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
             <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.15*" />
+                    <ColumnDefinition Width="18" />
+                    <ColumnDefinition Width="1*" />
+                </Grid.ColumnDefinitions>
 
-                <StackPanel Orientation="Horizontal">
-                    <Border Width="56" Height="56" CornerRadius="12" Background="#3558B4EE" BorderBrush="{DynamicResource BorderBrushNeon}" BorderThickness="1">
-                        <Image Source="Assets/Images/Tiles/logo.ico" Stretch="Uniform" Margin="10" />
+                <!-- LEFT COLUMN: Brand Overview + System Settings & Updates -->
+                <StackPanel x:Name="LeftColumn" Grid.Column="0" Opacity="0">
+                    <StackPanel.RenderTransform>
+                        <TranslateTransform x:Name="LeftTranslate" Y="0" />
+                    </StackPanel.RenderTransform>
+
+                    <!-- Brand Identity Card -->
+                    <Border Style="{StaticResource AboutCardStyle}" Margin="0,0,0,16">
+                        <StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+
+                                <!-- Animated pulsing emblem housing logo.ico -->
+                                <Grid Width="84" Height="84" VerticalAlignment="Center">
+                                    <Border x:Name="EmblemGlowRing"
+                                            Width="80"
+                                            Height="80"
+                                            CornerRadius="22"
+                                            Background="#222563EB"
+                                            BorderBrush="#7738BDF8"
+                                            BorderThickness="1.2"
+                                            RenderTransformOrigin="0.5,0.5">
+                                        <Border.RenderTransform>
+                                            <ScaleTransform x:Name="EmblemPulseScale" ScaleX="1" ScaleY="1" />
+                                        </Border.RenderTransform>
+                                        <Border.Effect>
+                                            <BlurEffect Radius="8" />
+                                        </Border.Effect>
+                                    </Border>
+                                    <Border Width="72"
+                                            Height="72"
+                                            CornerRadius="18"
+                                            Background="#FF0F172A"
+                                            BorderBrush="#FF38BDF8"
+                                            BorderThickness="1.2">
+                                        <Image Source="pack://application:,,,/Assets/Images/Tiles/logo.ico"
+                                               Width="46"
+                                               Height="46"
+                                               Stretch="Uniform"
+                                               RenderOptions.BitmapScalingMode="HighQuality" />
+                                    </Border>
+                                </Grid>
+
+                                <StackPanel Grid.Column="1" Margin="18,0,0,0" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{Binding AppTitle}"
+                                                   FontFamily="Segoe UI"
+                                                   FontSize="24"
+                                                   FontWeight="Bold"
+                                                   Foreground="#FFF8FAFC" />
+                                    </StackPanel>
+                                    <TextBlock Foreground="#FF60A5FA"
+                                               FontFamily="Segoe UI"
+                                               FontSize="13.5"
+                                               FontWeight="SemiBold"
+                                               Margin="0,3,0,0">
+                                        <Run Text="Versi " /><Run Text="{Binding Version, Mode=OneWay}" /><Run Text="  ·  .NET 10 WPF x64" />
+                                    </TextBlock>
+                                    <TextBlock Text="Terhubung dengan EsteraOne ERP Hub (:8005)"
+                                               Foreground="#FF94A3B8"
+                                               FontFamily="Segoe UI"
+                                               FontSize="12"
+                                               Margin="0,4,0,0" />
+                                </StackPanel>
+                            </Grid>
+
+                            <Border Margin="0,18,0,0"
+                                    CornerRadius="12"
+                                    Background="#FF090D16"
+                                    BorderBrush="#FF1E293B"
+                                    BorderThickness="1"
+                                    Padding="15,13">
+                                <TextBlock Text="{Binding Description}"
+                                           TextWrapping="Wrap"
+                                           FontFamily="Segoe UI"
+                                           FontSize="13.5"
+                                           LineHeight="20"
+                                           Foreground="#FFCBD5E1" />
+                            </Border>
+                        </StackPanel>
                     </Border>
-                    <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding AppTitle}" FontFamily="Bahnschrift SemiBold" FontSize="28" Foreground="{DynamicResource TextPrimaryBrush}" />
-                        <TextBlock Text="{Binding Version, StringFormat=Version {0}}" Foreground="{DynamicResource TextMutedBrush}" FontSize="15" />
-                    </StackPanel>
+
+                    <!-- System Preferences & Auto-Update Card -->
+                    <Border Style="{StaticResource AboutCardStyle}">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                                <TextBlock Text="&#xE713;"
+                                           FontFamily="Segoe MDL2 Assets"
+                                           FontSize="16"
+                                           Foreground="#FF38BDF8"
+                                           VerticalAlignment="Center" />
+                                <TextBlock Text="Preferensi &amp; Pembaruan Aplikasi"
+                                           FontFamily="Segoe UI"
+                                           FontSize="16.5"
+                                           FontWeight="Bold"
+                                           Foreground="#FFF8FAFC"
+                                           Margin="10,0,0,0" />
+                            </StackPanel>
+
+                            <!-- SFX Audio Mute setting synced across whole app -->
+                            <Border Background="#FF0B1120"
+                                    BorderBrush="#FF1E293B"
+                                    BorderThickness="1"
+                                    CornerRadius="10"
+                                    Padding="13,10"
+                                    Margin="0,0,0,10">
+                                <CheckBox IsChecked="{Binding MuteUiSfx, Mode=TwoWay}"
+                                          Foreground="#FFE2E8F0"
+                                          FontFamily="Segoe UI"
+                                          FontSize="13.5"
+                                          VerticalContentAlignment="Center">
+                                    <StackPanel Margin="6,0,0,0">
+                                        <TextBlock Text="Senyapkan Efek Suara (Mute SFX Navigasi &amp; Menu)"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="#FFF1F5F9" />
+                                        <TextBlock Text="Tersinkronisasi dengan tombol speaker atas tanpa mematikan tes Audio/Mic QC."
+                                                   FontSize="11.5"
+                                                   Foreground="#FF94A3B8" />
+                                    </StackPanel>
+                                </CheckBox>
+                            </Border>
+
+                            <!-- Launch On Startup (disabled automatically on Portable USB) -->
+                            <Border Background="#FF0B1120"
+                                    BorderBrush="#FF1E293B"
+                                    BorderThickness="1"
+                                    CornerRadius="10"
+                                    Padding="13,10"
+                                    Margin="0,0,0,16">
+                                <StackPanel>
+                                    <CheckBox IsChecked="{Binding LaunchOnStartup, Mode=TwoWay}"
+                                              IsEnabled="{Binding IsStartupEditable}"
+                                              Foreground="#FFE2E8F0"
+                                              FontFamily="Segoe UI"
+                                              FontSize="13.5"
+                                              VerticalContentAlignment="Center">
+                                        <StackPanel Margin="6,0,0,0">
+                                            <TextBlock Text="Jalankan RyotaQC Otomatis Saat Windows Menyala"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="#FFF1F5F9" />
+                                            <TextBlock Text="Membantu teknisi langsung masuk ke layar QC pada unit bengkel."
+                                                       FontSize="11.5"
+                                                       Foreground="#FF94A3B8" />
+                                        </StackPanel>
+                                    </CheckBox>
+                                    <TextBlock Text="Mode Portable USB: startup registry Windows dinonaktifkan otomatis agar tidak meninggalkan jejak di laptop klien."
+                                               Visibility="{Binding IsPortableMode, Converter={StaticResource BoolToVis}}"
+                                               FontFamily="Segoe UI"
+                                               FontSize="11.5"
+                                               Foreground="#FFFBBF24"
+                                               TextWrapping="Wrap"
+                                               Margin="24,6,0,0" />
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Update Check Action Row -->
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Button Content="{Binding UpdateButtonText}"
+                                        Command="{Binding CheckForUpdatesCommand}"
+                                        Style="{StaticResource AboutPrimaryButtonStyle}" />
+                                <Border Grid.Column="1"
+                                        Margin="12,0,0,0"
+                                        CornerRadius="10"
+                                        Background="#FF090D16"
+                                        BorderBrush="#FF1E293B"
+                                        BorderThickness="1"
+                                        Padding="12,8"
+                                        VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding UpdateStatusText}"
+                                               Foreground="#FF94A3B8"
+                                               FontFamily="Segoe UI"
+                                               FontSize="12.5"
+                                               TextWrapping="Wrap" />
+                                </Border>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
 
-                <Border Grid.Row="1" Margin="0,18,0,0" Padding="14" CornerRadius="12" Background="#25000000" BorderBrush="{DynamicResource BorderBrushNeon}" BorderThickness="1">
-                    <TextBlock Text="{Binding Description}" TextWrapping="Wrap" FontFamily="Bahnschrift" FontSize="15" Foreground="{DynamicResource TextMutedBrush}" />
-                </Border>
+                <!-- RIGHT COLUMN: Credits (Author + Aji Eka Contributor) & Capabilities -->
+                <StackPanel x:Name="RightColumn" Grid.Column="2" Opacity="0">
+                    <StackPanel.RenderTransform>
+                        <TranslateTransform x:Name="RightTranslate" Y="0" />
+                    </StackPanel.RenderTransform>
 
-                <StackPanel Grid.Row="2" Margin="0,14,0,0">
-                    <TextBlock Text="Pengaturan" FontFamily="Bahnschrift SemiBold" FontSize="17" Foreground="{DynamicResource TextPrimaryBrush}" />
-                    <CheckBox Margin="0,8,0,0"
-                              Content="Jalankan Ryota QC otomatis saat Windows menyala"
-                              IsChecked="{Binding LaunchOnStartup}"
-                              Foreground="{DynamicResource TextMutedBrush}"
-                              FontFamily="Bahnschrift"
-                              FontSize="15" />
-                    <TextBlock Text="Blueprint" FontFamily="Bahnschrift SemiBold" FontSize="17" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,16,0,0" />
-                    <TextBlock Text="• C# + WPF + MVVM" Foreground="{DynamicResource TextMutedBrush}" Margin="0,6,0,0" />
-                    <TextBlock Text="• JSON Tool Configuration" Foreground="{DynamicResource TextMutedBrush}" Margin="0,2,0,0" />
-                    <TextBlock Text="• Windows Camera Integration" Foreground="{DynamicResource TextMutedBrush}" Margin="0,2,0,0" />
-                    <TextBlock Text="• Dark Blue Glassmorphism UI" Foreground="{DynamicResource TextMutedBrush}" Margin="0,2,0,0" />
+                    <!-- Author & Contributors Card -->
+                    <Border Style="{StaticResource AboutCardStyle}" Margin="0,0,0,16">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                                <TextBlock Text="&#xE716;"
+                                           FontFamily="Segoe MDL2 Assets"
+                                           FontSize="16"
+                                           Foreground="#FF38BDF8"
+                                           VerticalAlignment="Center" />
+                                <TextBlock Text="Pengembang &amp; Kontributor"
+                                           FontFamily="Segoe UI"
+                                           FontSize="16.5"
+                                           FontWeight="Bold"
+                                           Foreground="#FFF8FAFC"
+                                           Margin="10,0,0,0" />
+                            </StackPanel>
 
-                    <TextBlock Text="Update Aplikasi" FontFamily="Bahnschrift SemiBold" FontSize="17" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,16,0,0" />
-                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                        <Button Content="Cek Update Sekarang"
-                                Command="{Binding CheckForUpdatesCommand}"
-                                Width="180" Height="34"
-                                Background="#0EA5E9" Foreground="White"
-                                BorderThickness="0" FontFamily="Bahnschrift" FontSize="13"/>
-                        <TextBlock Text="{Binding UpdateStatusText}"
-                                   VerticalAlignment="Center"
-                                   Margin="12,0,0,0"
-                                   Foreground="{DynamicResource TextMutedBrush}"
-                                   FontFamily="Bahnschrift" FontSize="13"
-                                   TextWrapping="Wrap"/>
-                    </StackPanel>
+                            <!-- Lead Author -->
+                            <Button Command="{Binding OpenAuthorCommand}"
+                                    Style="{StaticResource ProfileLinkButtonStyle}"
+                                    Margin="0,0,0,10"
+                                    ToolTip="Buka Instagram @ilhamryota23">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Width="42" Height="42" CornerRadius="11" VerticalAlignment="Center">
+                                        <Border.Background>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                <GradientStop Color="#FFFCAF45" Offset="0" />
+                                                <GradientStop Color="#FFD9455F" Offset="0.55" />
+                                                <GradientStop Color="#FF8A3AB9" Offset="1" />
+                                            </LinearGradientBrush>
+                                        </Border.Background>
+                                        <TextBlock Text="&#xE722;"
+                                                   FontFamily="Segoe MDL2 Assets"
+                                                   FontSize="16"
+                                                   Foreground="White"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" Margin="13,0,10,0" VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding AuthorName}"
+                                                       FontFamily="Segoe UI"
+                                                       FontSize="15"
+                                                       FontWeight="Bold"
+                                                       Foreground="#FFF8FAFC" />
+                                            <Border CornerRadius="6" Background="#222563EB" BorderBrush="#4460A5FA" BorderThickness="1" Padding="7,1" Margin="8,0,0,0">
+                                                <TextBlock Text="AUTHOR" FontSize="10" FontWeight="Bold" Foreground="#FF93C5FD" />
+                                            </Border>
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding AuthorRole}"
+                                                   FontFamily="Segoe UI"
+                                                   FontSize="12"
+                                                   Foreground="#FF94A3B8"
+                                                   Margin="0,2,0,0" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="2"
+                                               Text="&#xE8A7;"
+                                               FontFamily="Segoe MDL2 Assets"
+                                               FontSize="14"
+                                               Foreground="#FF60A5FA"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+                            </Button>
+
+                            <!-- Contributor: Aji Eka (links directly to https://github.com/jiekam) -->
+                            <Button Command="{Binding OpenContributorCommand}"
+                                    Style="{StaticResource ProfileLinkButtonStyle}"
+                                    ToolTip="Buka profil GitHub Aji Eka (https://github.com/jiekam)">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Width="42"
+                                            Height="42"
+                                            CornerRadius="11"
+                                            Background="#FF172554"
+                                            BorderBrush="#FF3B82F6"
+                                            BorderThickness="1"
+                                            VerticalAlignment="Center">
+                                        <TextBlock Text="&#xE943;"
+                                                   FontFamily="Segoe MDL2 Assets"
+                                                   FontSize="17"
+                                                   Foreground="#FF60A5FA"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" Margin="13,0,10,0" VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding ContributorName}"
+                                                       FontFamily="Segoe UI"
+                                                       FontSize="15"
+                                                       FontWeight="Bold"
+                                                       Foreground="#FFF8FAFC" />
+                                            <Border CornerRadius="6" Background="#2210B981" BorderBrush="#5510B981" BorderThickness="1" Padding="7,1" Margin="8,0,0,0">
+                                                <TextBlock Text="CONTRIBUTOR" FontSize="10" FontWeight="Bold" Foreground="#FF6EE7B7" />
+                                            </Border>
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding ContributorRole}"
+                                                   FontFamily="Segoe UI"
+                                                   FontSize="12"
+                                                   Foreground="#FF94A3B8"
+                                                   Margin="0,2,0,0"
+                                                   TextWrapping="Wrap" />
+                                        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                            <TextBlock Text="GitHub · "
+                                                       FontFamily="Segoe UI"
+                                                       FontSize="11.5"
+                                                       Foreground="#FF64748B" />
+                                            <TextBlock Text="{Binding ContributorGitHubLabel}"
+                                                       FontFamily="Consolas"
+                                                       FontSize="11.5"
+                                                       FontWeight="Bold"
+                                                       Foreground="#FF38BDF8"
+                                                       TextDecorations="Underline" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="2"
+                                               Text="&#xE8A7;"
+                                               FontFamily="Segoe MDL2 Assets"
+                                               FontSize="14"
+                                               Foreground="#FF38BDF8"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+                            </Button>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- System Blueprint & v5.1.8 Changelog Card -->
+                    <Border Style="{StaticResource AboutCardStyle}">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                                <TextBlock Text="&#xE9D9;"
+                                           FontFamily="Segoe MDL2 Assets"
+                                           FontSize="16"
+                                           Foreground="#FF38BDF8"
+                                           VerticalAlignment="Center" />
+                                <TextBlock Text="Kemampuan Utama &amp; Rilis v5.1.8"
+                                           FontFamily="Segoe UI"
+                                           FontSize="16.5"
+                                           FontWeight="Bold"
+                                           Foreground="#FFF8FAFC"
+                                           Margin="10,0,0,0" />
+                            </StackPanel>
+
+                            <UniformGrid Columns="2" Margin="0,0,0,10">
+                                <Border Style="{StaticResource CapabilityChipStyle}">
+                                    <StackPanel>
+                                        <TextBlock Text="WMI Hardware + Dual Battery" FontWeight="SemiBold" FontSize="12.5" Foreground="#FFE2E8F0" />
+                                        <TextBlock Text="Deteksi akurat NVMe/SSD/HDD via MSFT_PhysicalDisk &amp; VRAM >4GB" FontSize="11.5" Foreground="#FF94A3B8" TextWrapping="Wrap" Margin="0,3,0,0" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource CapabilityChipStyle}" Margin="0,0,0,8">
+                                    <StackPanel>
+                                        <TextBlock Text="Pengujian Interaktif Bawaan" FontWeight="SemiBold" FontSize="12.5" Foreground="#FFE2E8F0" />
+                                        <TextBlock Text="Live Webcam Preview, Mic VU Meter, Touchpad Klik Kanan &amp; Swipe" FontSize="11.5" Foreground="#FF94A3B8" TextWrapping="Wrap" Margin="0,3,0,0" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource CapabilityChipStyle}">
+                                    <StackPanel>
+                                        <TextBlock Text="ERP Hub &amp; Antrean Live" FontWeight="SemiBold" FontSize="12.5" Foreground="#FFE2E8F0" />
+                                        <TextBlock Text="Pratinjau &amp; edit spek unit, blokir unit SOLD, &amp; guard SN duplikat" FontSize="11.5" Foreground="#FF94A3B8" TextWrapping="Wrap" Margin="0,3,0,0" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource CapabilityChipStyle}" Margin="0,0,0,8">
+                                    <StackPanel>
+                                        <TextBlock Text="Installer EXE &amp; Portable USB" FontWeight="SemiBold" FontSize="12.5" Foreground="#FFE2E8F0" />
+                                        <TextBlock Text="Konfigurasi terisolasi aman di flashdisk maupun Program Files" FontSize="11.5" Foreground="#FF94A3B8" TextWrapping="Wrap" Margin="0,3,0,0" />
+                                    </StackPanel>
+                                </Border>
+                            </UniformGrid>
+
+                            <Button Command="{Binding OpenRepositoryCommand}"
+                                    Style="{StaticResource RoundedActionButtonStyle}"
+                                    Content="Lihat Rilis &amp; Dokumentasi di GitHub"
+                                    HorizontalAlignment="Left"
+                                    Padding="14,7"
+                                    Margin="0,2,0,0" />
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
-
-                <TextBlock Grid.Row="3"
-                           Margin="0,18,0,0"
-                           Text="{Binding Copyright}"
-                           FontFamily="Bahnschrift"
-                           FontSize="13"
-                           Foreground="{DynamicResource TextMutedBrush}" />
             </Grid>
-        </Border>
+        </ScrollViewer>
+
+        <!-- Footer -->
+        <TextBlock Grid.Row="2"
+                   Margin="4,12,0,2"
+                   Text="{Binding Copyright}"
+                   FontFamily="Segoe UI"
+                   FontSize="12"
+                   Foreground="#FF64748B" />
     </Grid>
 </Page>
-

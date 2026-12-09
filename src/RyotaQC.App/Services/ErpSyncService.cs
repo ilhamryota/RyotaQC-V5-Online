@@ -16,6 +16,7 @@ public interface IErpSyncService
     Task<TestersResponse?> GetTestersAsync();
     Task<TestersResponse?> RegisterTesterAsync(string name);
     Task<TestersResponse?> DeleteTesterAsync(string id);
+    Task<QueueUnitsResponse?> GetLiveQueueAsync(string? search = null, int limit = 60);
     // QC-LOG (20261106): riwayat hasil QC sebuah unit (maks 7 terbaru).
     Task<QcHistoryResponse?> GetQcHistoryAsync(string code);
 }
@@ -235,6 +236,27 @@ public sealed class ErpSyncService : IErpSyncService
     }
 
     // QC-LOG (20261106): ambil riwayat hasil QC unit dari hub ERP.
+    public async Task<QueueUnitsResponse?> GetLiveQueueAsync(string? search = null, int limit = 60)
+    {
+        try
+        {
+            var sb = new StringBuilder($"{_hubBaseUrl.TrimEnd('/')}/api/v1/qc/queue?limit={Math.Clamp(limit, 1, 150)}");
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                sb.Append($"&search={Uri.EscapeDataString(search.Trim())}");
+            }
+
+            var response = await _httpClient.GetAsync(sb.ToString());
+            var responseString = await response.Content.ReadAsStringAsync();
+            return JsonSerializer.Deserialize<QueueUnitsResponse>(responseString, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+        }
+        catch (Exception ex)
+        {
+            _logger.Error("Gagal mengambil antrean QC live dari hub ERP", ex);
+            return null;
+        }
+    }
+
     public async Task<QcHistoryResponse?> GetQcHistoryAsync(string code)
     {
         try
@@ -298,6 +320,7 @@ public class ErpSpecs
 public class ErpSyncResponse
 {
     public bool Success { get; set; }
+    public string Code { get; set; } = string.Empty;
     public string Message { get; set; } = string.Empty;
     public string TargetDb { get; set; } = string.Empty;
     public int? DbPort { get; set; }
@@ -367,12 +390,27 @@ public class PoUnitsData
     public string PreferredBrand { get; set; } = string.Empty;
 }
 
+public class QueueUnitsResponse
+{
+    public bool Success { get; set; }
+    public string Message { get; set; } = string.Empty;
+    public QueueUnitsData? Data { get; set; }
+}
+
+public class QueueUnitsData
+{
+    public List<PoUnitItem> Units { get; set; } = new();
+    public int Total { get; set; }
+}
+
 public class PoUnitItem
 {
     public string Id { get; set; } = string.Empty;
     public string PraQcCode { get; set; } = string.Empty;
     public string InternalId { get; set; } = string.Empty;
     public string SerialNumber { get; set; } = string.Empty;
+    public string PoNumber { get; set; } = string.Empty;
+    public bool IsReturan { get; set; }
     public string Status { get; set; } = string.Empty;
     public string QcColumn { get; set; } = string.Empty;
     public string ProductName { get; set; } = string.Empty;
@@ -421,6 +459,18 @@ public class PoUnitItem
         {
             var dest = string.IsNullOrWhiteSpace(DestinationOutletName) ? string.Empty : $" - {DestinationOutletName.Trim()}";
             return $"{InternalId} - {CleanProductName}{dest} ( {StatusLabel} )";
+        }
+    }
+
+    public string QueueDisplayText
+    {
+        get
+        {
+            var tag = IsReturan ? "[RETURAN] " : string.Empty;
+            var po = string.IsNullOrWhiteSpace(PoNumber) ? string.Empty : $" [{PoNumber}]";
+            var sn = string.IsNullOrWhiteSpace(SerialNumber) ? string.Empty : $" · SN: {SerialNumber}";
+            var dest = string.IsNullOrWhiteSpace(DestinationOutletName) ? string.Empty : $" · {DestinationOutletName.Trim()}";
+            return $"{tag}{InternalId}{po} — {CleanProductName}{sn}{dest} ({StatusLabel})";
         }
     }
 }

@@ -6,6 +6,45 @@ public static class WorkspacePathService
 {
     public static bool IsPortable => File.Exists(Path.Combine(AppContext.BaseDirectory, "RyotaQC.portable"));
 
+    public static bool IsSourceCheckout(string workspaceRoot) =>
+        !string.IsNullOrWhiteSpace(workspaceRoot) &&
+        File.Exists(Path.Combine(workspaceRoot, "src", "RyotaQC.App", "RyotaQC.App.csproj"));
+
+    public static string GetWritableAppDataRoot()
+    {
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (!string.IsNullOrWhiteSpace(localAppData))
+        {
+            return Path.Combine(localAppData, "RyotaQC");
+        }
+
+        return Path.Combine(Path.GetTempPath(), "RyotaQC");
+    }
+
+    public static string GetWritableTempFolder()
+    {
+        var candidates = new[]
+        {
+            Path.Combine(GetWritableAppDataRoot(), "temp"),
+            Path.Combine(Path.GetTempPath(), "RyotaQC")
+        };
+
+        foreach (var dir in candidates)
+        {
+            try
+            {
+                Directory.CreateDirectory(dir);
+                return dir;
+            }
+            catch
+            {
+                // Try next fallback folder.
+            }
+        }
+
+        return Path.GetTempPath();
+    }
+
     public static string FindWorkspaceRoot()
     {
         var candidates = new[]
